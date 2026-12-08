@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { sound } from './audio.js?v=10';
-import { Controls } from './controls.js?v=10';
-import { getJoke } from './jokes.js?v=10';
-import { LEVELS } from './levels.js?v=10';
+import { sound } from './audio.js?v=11';
+import { Controls } from './controls.js?v=11';
+import { getJoke } from './jokes.js?v=11';
+import { LEVELS } from './levels.js?v=11';
 import {
   createBouncePad,
   createCastleTower,
@@ -15,8 +15,9 @@ import {
   createPepsiCan,
   createPortal,
   createPrincess,
+  createRoyalBed,
   setHeroTheme,
-} from './models.js?v=10';
+} from './models.js?v=11';
 
 // Referencias DOM
 const canvas = document.getElementById('game-canvas');
@@ -121,6 +122,7 @@ let worldGroup = null;
 let heroMesh = null;
 let shadowDisc = null;
 let princessMesh = null;
+let royalBedMesh = null;
 let portalMesh = null;
 let platforms = [];
 let bouncePads = [];
@@ -212,6 +214,7 @@ function clearLevel() {
   pepsiCans = [];
   enemies = [];
   princessMesh = null;
+  royalBedMesh = null;
   portalMesh = null;
 }
 
@@ -553,7 +556,9 @@ modalLevelClear.addEventListener('close', () => {
 modalVictory.addEventListener('close', () => {
   const val = modalVictory.returnValue;
   modalVictory.returnValue = '';
-  if (val === 'replay') {
+  if (val === 'scene') {
+    triggerVictoryCutscene();
+  } else if (val === 'replay') {
     startNewRun(0);
   } else {
     state.mode = 'menu';
@@ -1011,32 +1016,50 @@ function updateWorldItems(dt, time) {
 
     const pPos = new THREE.Vector3(...lvl.goal.pos);
     if (player.pos.distanceTo(pPos) < 2.2) {
-      sound.playVictory();
-      state.mode = 'victory';
-      state.victoryTimer = 0;
-      state.victoryBeat = 0;
-
-      // Escena romántica y picante: Borja frente a Angelina
-      player.pos.set(pPos.x, pPos.y, pPos.z + 1.05);
-      player.vel.set(0, 0, 0);
-      heroMesh.position.copy(player.pos);
-      heroMesh.rotation.y = Math.PI;
-      heroMesh.userData.body.rotation.set(-0.14, 0, 0);
-      heroMesh.userData.leftArm.rotation.x = -0.85;
-      heroMesh.userData.rightArm.rotation.x = -0.85;
-      princessMesh.rotation.y = 0;
-      princessMesh.rotation.x = 0.12;
-      if (shadowDisc) shadowDisc.visible = false;
-
-      showCutsceneLine(
-        '😏 Borja dice:',
-        '¡Angelina! He vencido a Lluis, a Andrés y al fútbol de Hansi Flick… ¡quítate la corona que esta noche dormimos poco! 😘🔥',
-        2.5
-      );
-      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xf43f5e, 28, 6);
-      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xfacc15, 24, 6);
+      triggerVictoryCutscene();
     }
   }
+}
+
+function triggerVictoryCutscene() {
+  const lvl = LEVELS[LEVELS.length - 1];
+  const pPos = new THREE.Vector3(...lvl.goal.pos);
+
+  sound.playVictory();
+  state.mode = 'victory';
+  state.victoryTimer = 0;
+  state.victoryBeat = 0;
+
+  // Crear la cama real en la torre si aún no existe
+  if (!royalBedMesh && worldGroup) {
+    royalBedMesh = createRoyalBed();
+    royalBedMesh.position.set(pPos.x, pPos.y - 0.1, pPos.z + 0.4);
+    worldGroup.add(royalBedMesh);
+  }
+
+  // Colocar a Borja y Angelina juntos en la cama real
+  player.pos.set(pPos.x - 0.58, pPos.y + 0.25, pPos.z - 0.35);
+  player.vel.set(0, 0, 0);
+  heroMesh.position.copy(player.pos);
+  heroMesh.rotation.y = 0.45;
+  heroMesh.userData.body.rotation.set(-0.22, 0, 0);
+  heroMesh.userData.leftArm.rotation.x = -0.8;
+  heroMesh.userData.rightArm.rotation.x = -0.8;
+
+  if (princessMesh) {
+    princessMesh.position.set(pPos.x + 0.58, pPos.y + 0.22, pPos.z - 0.35);
+    princessMesh.rotation.y = -0.45;
+    princessMesh.rotation.x = -0.18;
+  }
+  if (shadowDisc) shadowDisc.visible = false;
+
+  showCutsceneLine(
+    '😏 Borja dice:',
+    '¡Angelina! He vencido a Lluis, a Andrés y al fútbol de Hansi Flick… ¡quítate la corona que esta noche dormimos poco! 😘🔥',
+    2.5
+  );
+  spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xf43f5e, 28, 6);
+  spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xfacc15, 24, 6);
 }
 
 function updateParticles(dt) {
@@ -1114,6 +1137,11 @@ function animate(now) {
     updateCamera(dt, time);
   } else if (state.mode === 'victory') {
     state.victoryTimer += dt;
+    if (royalBedMesh?.userData?.blanket) {
+      royalBedMesh.userData.blanket.position.y = 0.82 + Math.abs(Math.sin(time * 8)) * 0.08;
+      royalBedMesh.userData.blanket.rotation.z = Math.sin(time * 7) * 0.035;
+      royalBedMesh.userData.heart.rotation.y += dt * 2.5;
+    }
     if (state.victoryBeat === 0 && state.victoryTimer >= 2.4) {
       state.victoryBeat = 1;
       showCutsceneLine(
@@ -1134,7 +1162,7 @@ function animate(now) {
       if (princessMesh) {
         spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfacc15, 22, 6);
       }
-    } else if (state.victoryBeat === 2 && state.victoryTimer >= 6.8) {
+    } else if (state.victoryBeat === 2 && state.victoryTimer >= 7.2) {
       state.victoryBeat = 3;
       const totalSecs = Math.round(state.totalTime);
       victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
@@ -1171,7 +1199,13 @@ window.addEventListener('unhandledrejection', (e) => {
   showToast(`⚠️ Error: ${e.reason?.message || e.reason}`, 6.0);
 });
 
-// Arranque inicial
-loadLevel(0);
-modalStart.showModal();
+// Arranque inicial (o acceso directo a la escena final ?escena=final)
+const params = new URLSearchParams(window.location.search);
+if (params.get('escena') === 'final') {
+  loadLevel(LEVELS.length - 1);
+  triggerVictoryCutscene();
+} else {
+  loadLevel(0);
+  modalStart.showModal();
+}
 requestAnimationFrame(animate);

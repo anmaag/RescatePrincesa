@@ -596,6 +596,98 @@ export function createCastleTower() {
   return group;
 }
 
+export function createRoyalBed() {
+  const group = new THREE.Group();
+  const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.7 });
+  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.45, roughness: 0.25 });
+  const mattressMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.7 });
+  const velvetMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.55 });
+  const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.6 });
+
+  // Base de la cama y colchón
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.42, 3.6), woodMat);
+  frame.position.y = 0.21;
+  frame.castShadow = true;
+  frame.receiveShadow = true;
+  group.add(frame);
+
+  const mattress = new THREE.Mesh(new THREE.BoxGeometry(2.96, 0.36, 3.36), mattressMat);
+  mattress.position.y = 0.56;
+  mattress.receiveShadow = true;
+  group.add(mattress);
+
+  // Cabecero real con remates dorados
+  const headboard = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.8, 0.24), woodMat);
+  headboard.position.set(0, 1.05, -1.72);
+  headboard.castShadow = true;
+  group.add(headboard);
+
+  const crownBar = new THREE.Mesh(new THREE.BoxGeometry(3.34, 0.18, 0.3), goldMat);
+  crownBar.position.set(0, 1.98, -1.72);
+  group.add(crownBar);
+
+  // Corazón dorado sobre el cabecero
+  const heart = new THREE.Mesh(
+    new THREE.OctahedronGeometry(0.28, 0),
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.65 })
+  );
+  heart.position.set(0, 2.38, -1.72);
+  group.add(heart);
+
+  // Almohadas
+  const pillowL = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.65), pillowMat);
+  pillowL.position.set(-0.7, 0.84, -1.18);
+  const pillowR = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.22, 0.65), pillowMat);
+  pillowR.position.set(0.7, 0.84, -1.18);
+  group.add(pillowL, pillowR);
+
+  // Manta carmesí animada
+  const blanket = new THREE.Mesh(new THREE.BoxGeometry(3.02, 0.32, 2.2), velvetMat);
+  blanket.position.set(0, 0.82, 0.42);
+  blanket.castShadow = true;
+  group.add(blanket);
+
+  // Mesita de noche con Coca-Cola, Marlboro, champán y velas
+  const table = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.65, 0.95), woodMat);
+  table.position.set(2.25, 0.325, -1.1);
+  table.castShadow = true;
+  group.add(table);
+
+  const cola = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.09, 0.09, 0.26, 10),
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, metalness: 0.4, roughness: 0.3 })
+  );
+  cola.position.set(2.05, 0.78, -1.25);
+  group.add(cola);
+
+  const pack = new THREE.Mesh(
+    new THREE.BoxGeometry(0.18, 0.24, 0.1),
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.5 })
+  );
+  pack.position.set(2.38, 0.77, -1.22);
+  group.add(pack);
+
+  const bottle = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.08, 0.12, 0.42, 10),
+    new THREE.MeshStandardMaterial({ color: 0x15803d, metalness: 0.2, roughness: 0.3 })
+  );
+  bottle.position.set(2.22, 0.86, -0.9);
+  group.add(bottle);
+
+  const candleMat = new THREE.MeshStandardMaterial({ color: 0xfef3c7 });
+  const flameMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.0 });
+  const candle = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.2, 8), candleMat);
+  candle.position.set(-2.1, 0.55, -1.2);
+  const candleBase = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.45, 0.75), woodMat);
+  candleBase.position.set(-2.1, 0.225, -1.2);
+  const flame = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), flameMat);
+  flame.position.set(-2.1, 0.7, -1.2);
+  group.add(candleBase, candle, flame);
+
+  group.userData = { blanket, heart };
+  return group;
+}
+
 export function createDecoration(type = 'tree') {
   const group = new THREE.Group();
   if (type === 'tree') {
