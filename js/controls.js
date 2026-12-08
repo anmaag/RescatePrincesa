@@ -84,23 +84,26 @@ export class Controls {
       e.preventDefault();
       if (this.joyPointerId !== null) return;
       this.joyPointerId = e.pointerId;
-      zone.setPointerCapture(e.pointerId);
+      try {
+        zone.setPointerCapture(e.pointerId);
+      } catch {
+        // Ignorar si el navegador no soporta captura en este elemento
+      }
       const rect = zone.getBoundingClientRect();
       this.joyCenter.x = rect.left + rect.width / 2;
       this.joyCenter.y = rect.top + rect.height / 2;
       updateStick(e.clientX, e.clientY);
     });
 
-    zone.addEventListener('pointermove', (e) => {
+    window.addEventListener('pointermove', (e) => {
       if (e.pointerId !== this.joyPointerId) return;
-      e.preventDefault();
       updateStick(e.clientX, e.clientY);
     });
 
-    zone.addEventListener('pointerup', (e) => {
+    window.addEventListener('pointerup', (e) => {
       if (e.pointerId === this.joyPointerId) resetStick();
     });
-    zone.addEventListener('pointercancel', (e) => {
+    window.addEventListener('pointercancel', (e) => {
       if (e.pointerId === this.joyPointerId) resetStick();
     });
   }

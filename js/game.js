@@ -88,7 +88,6 @@ const controls = new Controls({
 // Estado global del juego
 const state = {
   mode: 'menu', // 'menu' | 'playing' | 'paused' | 'victory' | 'ended'
-  selectedStartLevel: 0,
   levelIndex: 0,
   lives: 3,
   maxLives: 5,
@@ -485,11 +484,10 @@ function startNewRun(startIdx) {
 
 // Gestión de diálogos nativos (reset de returnValue al cerrar)
 modalStart.addEventListener('close', () => {
-  const val = modalStart.returnValue;
   modalStart.returnValue = '';
-  if (val === 'play') {
+  if (state.mode === 'menu') {
     sound.unlock();
-    startNewRun(state.selectedStartLevel);
+    startNewRun(0);
   }
 });
 
@@ -545,15 +543,6 @@ modalVictory.addEventListener('close', () => {
     state.mode = 'menu';
     modalStart.showModal();
   }
-});
-
-// Selector de nivel inicial
-document.querySelectorAll('[data-start-level]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    document.querySelectorAll('[data-start-level]').forEach((b) => b.classList.remove('is-active'));
-    btn.classList.add('is-active');
-    state.selectedStartLevel = Number(btn.dataset.startLevel) || 0;
-  });
 });
 
 btnMute.addEventListener('click', () => {
@@ -915,34 +904,6 @@ function updateWorldItems(dt, time) {
       showToast('🤢 ¡Puaj, Pepsi! -2 sobres', 2.4);
       showBorjaJoke('pepsi', 4.6);
     }
-  }
-
-  // Latas de Coca-Cola
-  for (const cPos of lvl.colaCans || []) {
-    const mesh = createColaCan();
-    mesh.position.set(...cPos);
-    worldGroup.add(mesh);
-    colaCans.push({
-      mesh,
-      baseY: cPos[1],
-      pos: new THREE.Vector3(...cPos),
-      collected: false,
-      phase: Math.random() * Math.PI * 2,
-    });
-  }
-
-  // Latas de Pepsi (quitan puntos/sobres)
-  for (const pPos of lvl.pepsiCans || []) {
-    const mesh = createPepsiCan();
-    mesh.position.set(...pPos);
-    worldGroup.add(mesh);
-    pepsiCans.push({
-      mesh,
-      baseY: pPos[1],
-      pos: new THREE.Vector3(...pPos),
-      collected: false,
-      phase: Math.random() * Math.PI * 2,
-    });
   }
 
   // Enemigos y jefes con camiseta del Barça
