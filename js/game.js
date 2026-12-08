@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { sound } from './audio.js';
-import { Controls } from './controls.js';
-import { getJoke } from './jokes.js';
-import { LEVELS } from './levels.js';
+import { sound } from './audio.js?v=9';
+import { Controls } from './controls.js?v=9';
+import { getJoke } from './jokes.js?v=9';
+import { LEVELS } from './levels.js?v=9';
 import {
   createBouncePad,
   createCastleTower,
@@ -16,7 +16,7 @@ import {
   createPortal,
   createPrincess,
   setHeroTheme,
-} from './models.js';
+} from './models.js?v=9';
 
 // Referencias DOM
 const canvas = document.getElementById('game-canvas');
@@ -1109,6 +1109,14 @@ if ('serviceWorker' in navigator) {
     // Ignorar en entornos sin SW
   }
 }
+
+// Capturar errores inesperados en móvil para mostrarlos en pantalla
+window.addEventListener('error', (e) => {
+  showToast(`⚠️ Error: ${e.message}`, 6.0);
+});
+window.addEventListener('unhandledrejection', (e) => {
+  showToast(`⚠️ Error: ${e.reason?.message || e.reason}`, 6.0);
+});
 
 // Arranque inicial
 loadLevel(0);
