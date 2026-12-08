@@ -1,8 +1,8 @@
 import * as THREE from 'three';
-import { sound } from './audio.js?v=9';
-import { Controls } from './controls.js?v=9';
-import { getJoke } from './jokes.js?v=9';
-import { LEVELS } from './levels.js?v=9';
+import { sound } from './audio.js?v=10';
+import { Controls } from './controls.js?v=10';
+import { getJoke } from './jokes.js?v=10';
+import { LEVELS } from './levels.js?v=10';
 import {
   createBouncePad,
   createCastleTower,
@@ -16,7 +16,7 @@ import {
   createPortal,
   createPrincess,
   setHeroTheme,
-} from './models.js?v=9';
+} from './models.js?v=10';
 
 // Referencias DOM
 const canvas = document.getElementById('game-canvas');
@@ -25,6 +25,7 @@ const hudLives = document.getElementById('hud-lives');
 const hudEnvelopes = document.getElementById('hud-envelopes');
 const toastEl = document.getElementById('toast');
 const speechEl = document.getElementById('borja-speech');
+const speechTagEl = speechEl?.querySelector('.speech-tag');
 const speechTextEl = document.getElementById('borja-speech-text');
 
 const btnMute = document.getElementById('btn-mute');
@@ -104,6 +105,8 @@ const state = {
   toastTimer: 0,
   speechTimer: 0,
   autoJokeTimer: 14,
+  victoryTimer: 0,
+  victoryBeat: 0,
 };
 
 const UPGRADE_DEFS = [
@@ -163,7 +166,15 @@ function showToast(msg, duration = 2.6) {
 }
 
 function showBorjaJoke(category = 'general', duration = 4.6) {
+  if (speechTagEl) speechTagEl.textContent = '😏 Borja dice:';
   speechTextEl.textContent = getJoke(category);
+  speechEl.hidden = false;
+  state.speechTimer = duration;
+}
+
+function showCutsceneLine(speaker, text, duration = 2.6) {
+  if (speechTagEl) speechTagEl.textContent = speaker;
+  speechTextEl.textContent = text;
   speechEl.hidden = false;
   state.speechTimer = duration;
 }
@@ -1002,14 +1013,28 @@ function updateWorldItems(dt, time) {
     if (player.pos.distanceTo(pPos) < 2.2) {
       sound.playVictory();
       state.mode = 'victory';
-      showBorjaJoke('victory', 6.0);
-      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xf43f5e, 30, 7);
-      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 30, 7);
-      const totalSecs = Math.round(state.totalTime);
-      victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
-      setTimeout(() => {
-        if (state.mode === 'victory') modalVictory.showModal();
-      }, 1500);
+      state.victoryTimer = 0;
+      state.victoryBeat = 0;
+
+      // Escena romántica y picante: Borja frente a Angelina
+      player.pos.set(pPos.x, pPos.y, pPos.z + 1.05);
+      player.vel.set(0, 0, 0);
+      heroMesh.position.copy(player.pos);
+      heroMesh.rotation.y = Math.PI;
+      heroMesh.userData.body.rotation.set(-0.14, 0, 0);
+      heroMesh.userData.leftArm.rotation.x = -0.85;
+      heroMesh.userData.rightArm.rotation.x = -0.85;
+      princessMesh.rotation.y = 0;
+      princessMesh.rotation.x = 0.12;
+      if (shadowDisc) shadowDisc.visible = false;
+
+      showCutsceneLine(
+        '😏 Borja dice:',
+        '¡Angelina! He vencido a Lluis, a Andrés y al fútbol de Hansi Flick… ¡quítate la corona que esta noche dormimos poco! 😘🔥',
+        2.5
+      );
+      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xf43f5e, 28, 6);
+      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xfacc15, 24, 6);
     }
   }
 }
@@ -1088,6 +1113,34 @@ function animate(now) {
     updateParticles(dt);
     updateCamera(dt, time);
   } else if (state.mode === 'victory') {
+    state.victoryTimer += dt;
+    if (state.victoryBeat === 0 && state.victoryTimer >= 2.4) {
+      state.victoryBeat = 1;
+      showCutsceneLine(
+        '💋 Angelina responde:',
+        '¡Por fin, Borja! Ya tengo tu Coca-Cola fría, champán y la cama lista… ¡cierra la puerta de la torre y ven aquí! 💋🍷',
+        2.5
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 18, 5);
+      }
+    } else if (state.victoryBeat === 1 && state.victoryTimer >= 4.8) {
+      state.victoryBeat = 2;
+      showCutsceneLine(
+        '😏 Borja dice:',
+        '¡Apaguen los focos del estadio! Esta prórroga se juega en la alcoba real… 😏❤️🚬',
+        2.5
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfacc15, 22, 6);
+      }
+    } else if (state.victoryBeat === 2 && state.victoryTimer >= 6.8) {
+      state.victoryBeat = 3;
+      const totalSecs = Math.round(state.totalTime);
+      victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
+      modalVictory.showModal();
+    }
+
     updateParticles(dt);
     updateCamera(dt, time);
   }
