@@ -2,10 +2,12 @@ export class Controls {
   constructor({ canvas, joystickZone, joystickKnob, btnJump, btnDash, onPause }) {
     this.keys = new Set();
     this.joyVec = { x: 0, y: 0 };
+    this.joyTouchId = null;
     this.joyPointerId = null;
     this.joyCenter = { x: 0, y: 0 };
     this.joyRadius = 46;
 
+    this.camTouchId = null;
     this.camPointerId = null;
     this.camLastX = 0;
     this.cameraDeltaX = 0;
@@ -64,30 +66,77 @@ export class Controls {
 
       knob.style.transform = `translate(${kx}px, ${ky}px)`;
       const norm = clamped / this.joyRadius;
-      if (norm < 0.12) {
+      if (norm < 0.1) {
         this.joyVec.x = 0;
         this.joyVec.y = 0;
       } else {
-        this.joyVec.x = (kx / this.joyRadius);
-        this.joyVec.y = (ky / this.joyRadius);
+        this.joyVec.x = kx / this.joyRadius;
+        this.joyVec.y = ky / this.joyRadius;
       }
     };
 
     const resetStick = () => {
+      this.joyTouchId = null;
       this.joyPointerId = null;
       this.joyVec.x = 0;
       this.joyVec.y = 0;
       knob.style.transform = 'translate(0px, 0px)';
     };
 
+    // Eventos táctiles nativos (Android/Pixel e iOS)
+    zone.addEventListener(
+      'touchstart',
+      (e) => {
+        e.preventDefault();
+        if (this.joyTouchId !== null) return;
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        this.joyTouchId = touch.identifier;
+        const rect = zone.getBoundingClientRect();
+        this.joyCenter.x = rect.left + rect.width / 2;
+        this.joyCenter.y = rect.top + rect.height / 2;
+        updateStick(touch.clientX, touch.clientY);
+      },
+      { passive: false }
+    );
+
+    window.addEventListener(
+      'touchmove',
+      (e) => {
+        if (this.joyTouchId === null) return;
+        for (const touch of e.changedTouches) {
+          if (touch.identifier === this.joyTouchId) {
+            e.preventDefault();
+            updateStick(touch.clientX, touch.clientY);
+            break;
+          }
+        }
+      },
+      { passive: false }
+    );
+
+    const endTouch = (e) => {
+      if (this.joyTouchId === null) return;
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === this.joyTouchId) {
+          resetStick();
+          break;
+        }
+      }
+    };
+    window.addEventListener('touchend', endTouch, { passive: true });
+    window.addEventListener('touchcancel', endTouch, { passive: true });
+
+    // Eventos de ratón / puntero no táctil
     zone.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
       e.preventDefault();
       if (this.joyPointerId !== null) return;
       this.joyPointerId = e.pointerId;
       try {
         zone.setPointerCapture(e.pointerId);
       } catch {
-        // Ignorar si el navegador no soporta captura en este elemento
+        // Ignorar
       }
       const rect = zone.getBoundingClientRect();
       this.joyCenter.x = rect.left + rect.width / 2;
@@ -96,21 +145,34 @@ export class Controls {
     });
 
     window.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.joyPointerId) return;
+      if (e.pointerType === 'touch' || e.pointerId !== this.joyPointerId) return;
       updateStick(e.clientX, e.clientY);
     });
 
-    window.addEventListener('pointerup', (e) => {
+    const endPointer = (e) => {
       if (e.pointerId === this.joyPointerId) resetStick();
-    });
-    window.addEventListener('pointercancel', (e) => {
-      if (e.pointerId === this.joyPointerId) resetStick();
-    });
+    };
+    window.addEventListener('pointerup', endPointer);
+    window.addEventListener('pointercancel', endPointer);
   }
 
   _bindButton(btn, onPress) {
     if (!btn) return;
+    btn.addEventListener(
+      'touchstart',
+      (e) => {
+        e.preventDefault();
+        btn.classList.add('is-pressed');
+        onPress();
+      },
+      { passive: false }
+    );
+    const releaseTouch = () => btn.classList.remove('is-pressed');
+    btn.addEventListener('touchend', releaseTouch, { passive: true });
+    btn.addEventListener('touchcancel', releaseTouch, { passive: true });
+
     btn.addEventListener('pointerdown', (e) => {
+      if (e.pointerType === 'touch') return;
       e.preventDefault();
       btn.classList.add('is-pressed');
       onPress();
@@ -123,13 +185,51 @@ export class Controls {
 
   _bindCameraDrag(canvas) {
     if (!canvas) return;
+    canvas.addEventListener(
+      'touchstart',
+      (e) => {
+        if (this.camTouchId !== null) return;
+        const touch = e.changedTouches[0];
+        if (!touch) return;
+        this.camTouchId = touch.identifier;
+        this.camLastX = touch.clientX;
+      },
+      { passive: true }
+    );
+    canvas.addEventListener(
+      'touchmove',
+      (e) => {
+        if (this.camTouchId === null) return;
+        for (const touch of e.changedTouches) {
+          if (touch.identifier === this.camTouchId) {
+            const dx = touch.clientX - this.camLastX;
+            this.camLastX = touch.clientX;
+            this.cameraDeltaX += dx * 0.006;
+            break;
+          }
+        }
+      },
+      { passive: true }
+    );
+    const endCamTouch = (e) => {
+      if (this.camTouchId === null) return;
+      for (const touch of e.changedTouches) {
+        if (touch.identifier === this.camTouchId) {
+          this.camTouchId = null;
+          break;
+        }
+      }
+    };
+    canvas.addEventListener('touchend', endCamTouch, { passive: true });
+    canvas.addEventListener('touchcancel', endCamTouch, { passive: true });
+
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.camPointerId !== null) return;
+      if (e.pointerType === 'touch' || this.camPointerId !== null) return;
       this.camPointerId = e.pointerId;
       this.camLastX = e.clientX;
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (e.pointerId !== this.camPointerId) return;
+      if (e.pointerType === 'touch' || e.pointerId !== this.camPointerId) return;
       const dx = e.clientX - this.camLastX;
       this.camLastX = e.clientX;
       this.cameraDeltaX += dx * 0.006;

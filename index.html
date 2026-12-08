@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=8">
 
   <script type="importmap">
     {
@@ -29,17 +29,17 @@
 
     <!-- Barra superior HUD -->
     <header id="hud" aria-label="Información de la partida">
-      <div class="hud-group">
-        <span id="hud-level" class="hud-pill hud-level">Nivel 1 · Pradera</span>
-        <span id="hud-lives" class="hud-pill" aria-label="Vidas de Borja">❤️❤️❤️</span>
-        <span id="hud-envelopes" class="hud-pill hud-money" aria-label="Sobres de dinero">✉️ 0</span>
+      <div class="hud-stats">
+        <span id="hud-level" class="hud-pill hud-level">Nivel 1 · Elecciones</span>
+        <div class="hud-sub">
+          <span id="hud-lives" class="hud-pill" aria-label="Vidas de Borja">❤️❤️❤️</span>
+          <span id="hud-envelopes" class="hud-pill hud-money" aria-label="Sobres de dinero">✉️ 0</span>
+        </div>
       </div>
 
-      <div class="hud-group">
+      <div class="hud-actions">
         <button id="btn-shop" type="button" class="hud-btn hud-btn-accent" aria-label="Mejorar habilidades con sobres" title="Mejoras">🛒</button>
         <button id="btn-joke" type="button" class="hud-btn" aria-label="Contar un chiste de Borja" title="Chiste de Borja">💬</button>
-        <button id="btn-mute" type="button" class="hud-btn" aria-label="Silenciar o activar sonido" title="Sonido">🔊</button>
-        <button id="btn-cam-reset" type="button" class="hud-btn" aria-label="Centrar cámara" title="Centrar cámara">🎥</button>
         <button id="btn-pause" type="button" class="hud-btn" aria-label="Pausar juego" title="Pausa">⏸️</button>
       </div>
     </header>
@@ -96,7 +96,7 @@
       </div>
 
       <form method="dialog" class="modal-actions">
-        <button type="submit" value="play" class="btn-primary" autofocus>¡Jugar con Borja!</button>
+        <button id="btn-start-play" type="submit" value="play" class="btn-primary" autofocus>¡Jugar con Borja!</button>
       </form>
     </div>
   </dialog>
@@ -123,6 +123,8 @@
       <p class="modal-lead">Borja descansa un segundo antes de seguir a por Angelina.</p>
       <form method="dialog" class="modal-actions stack">
         <button type="submit" value="resume" class="btn-primary" autofocus>Reanudar</button>
+        <button id="btn-mute" type="button" class="btn-secondary">🔊 Sonido: Activado</button>
+        <button id="btn-cam-reset" type="button" class="btn-secondary">🎥 Centrar cámara</button>
         <button type="submit" value="restart" class="btn-secondary">Reiniciar nivel</button>
         <button type="submit" value="menu" class="btn-ghost">Menú principal</button>
       </form>
@@ -171,6 +173,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/game.js"></script>
+  <script type="module" src="./js/game.js?v=8"></script>
 </body>
 </html>

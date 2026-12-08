@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rescate-princesa-v7';
+const CACHE_NAME = 'rescate-princesa-v8';
 const APP_SHELL = [
   './',
   './index.html',

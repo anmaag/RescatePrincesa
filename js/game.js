@@ -153,7 +153,7 @@ function updateHUD() {
   hudLevel.textContent = lvl ? lvl.name : 'Nivel';
   hudLives.textContent = '❤️'.repeat(Math.max(0, state.lives)) || '💔';
   hudEnvelopes.textContent = `✉️ ${state.envelopes}`;
-  btnMute.textContent = sound.muted ? '🔇' : '🔊';
+  btnMute.textContent = sound.muted ? '🔇 Sonido: Silenciado' : '🔊 Sonido: Activado';
 }
 
 function showToast(msg, duration = 2.6) {
@@ -483,6 +483,11 @@ function startNewRun(startIdx) {
 }
 
 // Gestión de diálogos nativos (reset de returnValue al cerrar)
+const btnStartPlay = document.getElementById('btn-start-play');
+btnStartPlay?.addEventListener('click', () => {
+  if (modalStart.open) modalStart.close('play');
+});
+
 modalStart.addEventListener('close', () => {
   modalStart.returnValue = '';
   if (state.mode === 'menu') {
@@ -551,6 +556,7 @@ btnMute.addEventListener('click', () => {
 });
 btnCamReset.addEventListener('click', () => {
   state.cameraYaw = 0;
+  if (modalPause.open) modalPause.close('resume');
   showToast('🎥 Cámara centrada', 1.2);
 });
 btnPause.addEventListener('click', pauseGame);
