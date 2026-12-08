@@ -1,0 +1,1149 @@
+import * as THREE from 'three';
+import { sound } from './audio.js';
+import { Controls } from './controls.js';
+import { getJoke } from './jokes.js';
+import { LEVELS } from './levels.js';
+import {
+  createBouncePad,
+  createCastleTower,
+  createCheckpoint,
+  createColaCan,
+  createDecoration,
+  createEnemy,
+  createEnvelope,
+  createHero,
+  createPepsiCan,
+  createPortal,
+  createPrincess,
+  setHeroTheme,
+} from './models.js';
+
+// Referencias DOM
+const canvas = document.getElementById('game-canvas');
+const hudLevel = document.getElementById('hud-level');
+const hudLives = document.getElementById('hud-lives');
+const hudEnvelopes = document.getElementById('hud-envelopes');
+const toastEl = document.getElementById('toast');
+const speechEl = document.getElementById('borja-speech');
+const speechTextEl = document.getElementById('borja-speech-text');
+
+const btnMute = document.getElementById('btn-mute');
+const btnCamReset = document.getElementById('btn-cam-reset');
+const btnPause = document.getElementById('btn-pause');
+const btnShop = document.getElementById('btn-shop');
+const btnJoke = document.getElementById('btn-joke');
+
+const modalStart = document.getElementById('modal-start');
+const modalShop = document.getElementById('modal-shop');
+const modalPause = document.getElementById('modal-pause');
+const modalGameOver = document.getElementById('modal-gameover');
+const modalLevelClear = document.getElementById('modal-levelclear');
+const modalVictory = document.getElementById('modal-victory');
+
+const shopBalanceEl = document.getElementById('shop-balance');
+const shopListEl = document.getElementById('shop-list');
+const clearStatsEl = document.getElementById('clear-stats');
+const victoryStatsEl = document.getElementById('victory-stats');
+
+// Escena Three.js
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
+
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85);
+scene.add(hemiLight);
+
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+dirLight.position.set(18, 32, 20);
+dirLight.castShadow = true;
+dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.camera.near = 2;
+dirLight.shadow.camera.far = 110;
+const d = 32;
+dirLight.shadow.camera.left = -d;
+dirLight.shadow.camera.right = d;
+dirLight.shadow.camera.top = d;
+dirLight.shadow.camera.bottom = -d;
+scene.add(dirLight);
+scene.add(dirLight.target);
+
+// Controles
+const controls = new Controls({
+  canvas,
+  joystickZone: document.getElementById('joystick-zone'),
+  joystickKnob: document.getElementById('joystick-knob'),
+  btnJump: document.getElementById('btn-jump'),
+  btnDash: document.getElementById('btn-dash'),
+  onPause: () => {
+    if (state.mode === 'playing') pauseGame();
+    else if (state.mode === 'paused' && modalPause.open) modalPause.close('resume');
+  },
+});
+
+// Estado global del juego
+const state = {
+  mode: 'menu', // 'menu' | 'playing' | 'paused' | 'victory' | 'ended'
+  selectedStartLevel: 0,
+  levelIndex: 0,
+  lives: 3,
+  maxLives: 5,
+  envelopes: 0,
+  totalEnvelopes: 0,
+  levelTime: 0,
+  totalTime: 0,
+  upgrades: {
+    speed: 0,
+    jump: 0,
+    dash: 0,
+  },
+  cameraYaw: 0,
+  toastTimer: 0,
+  speechTimer: 0,
+  autoJokeTimer: 14,
+};
+
+const UPGRADE_DEFS = [
+  { id: 'speed', name: '🥤 Pack de Coca-Cola', desc: 'Borja corre un 16% más rápido', cost: 3, max: 3 },
+  { id: 'jump', name: '🦘 Salto Cohete', desc: 'Salto un 11% más alto y potente', cost: 4, max: 3 },
+  { id: 'dash', name: '🚬 Calada de Marlboro', desc: 'Impulso más largo y recarga rápida', cost: 4, max: 3 },
+  { id: 'life', name: '❤️ Vida Extra', desc: 'Recupera 1 corazón (máx. 5)', cost: 5, max: 99 },
+];
+
+// Entidades del nivel actual
+let worldGroup = null;
+let heroMesh = null;
+let shadowDisc = null;
+let princessMesh = null;
+let portalMesh = null;
+let platforms = [];
+let bouncePads = [];
+let checkpoints = [];
+let envelopes = [];
+let colaCans = [];
+let pepsiCans = [];
+let enemies = [];
+let particles = [];
+
+const player = {
+  pos: new THREE.Vector3(),
+  vel: new THREE.Vector3(),
+  respawnPos: new THREE.Vector3(),
+  facing: Math.PI,
+  grounded: false,
+  coyoteTimer: 0,
+  jumpBuffer: 0,
+  jumpsUsed: 0,
+  dashTimer: 0,
+  dashCooldown: 0,
+  colaTimer: 0,
+  smokeTimer: 0,
+  invulnTimer: 0,
+  standingPlatform: null,
+  walkPhase: 0,
+  spinTimer: 0,
+};
+
+// Utilidades de interfaz
+function updateHUD() {
+  const lvl = LEVELS[state.levelIndex];
+  hudLevel.textContent = lvl ? lvl.name : 'Nivel';
+  hudLives.textContent = '❤️'.repeat(Math.max(0, state.lives)) || '💔';
+  hudEnvelopes.textContent = `✉️ ${state.envelopes}`;
+  btnMute.textContent = sound.muted ? '🔇' : '🔊';
+}
+
+function showToast(msg, duration = 2.6) {
+  toastEl.textContent = msg;
+  toastEl.hidden = false;
+  state.toastTimer = duration;
+}
+
+function showBorjaJoke(category = 'general', duration = 4.6) {
+  speechTextEl.textContent = getJoke(category);
+  speechEl.hidden = false;
+  state.speechTimer = duration;
+}
+
+function spawnParticles(pos, color, count = 12, speed = 5) {
+  const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+  const mat = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < count; i++) {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.copy(pos);
+    const angle = Math.random() * Math.PI * 2;
+    const up = 2 + Math.random() * speed;
+    const horiz = 1 + Math.random() * speed * 0.8;
+    scene.add(mesh);
+    particles.push({
+      mesh,
+      vel: new THREE.Vector3(Math.cos(angle) * horiz, up, Math.sin(angle) * horiz),
+      life: 0.55 + Math.random() * 0.4,
+    });
+  }
+}
+
+function clearLevel() {
+  if (worldGroup) {
+    scene.remove(worldGroup);
+    worldGroup = null;
+  }
+  for (const p of particles) scene.remove(p.mesh);
+  particles = [];
+  platforms = [];
+  bouncePads = [];
+  checkpoints = [];
+  envelopes = [];
+  colaCans = [];
+  pepsiCans = [];
+  enemies = [];
+  princessMesh = null;
+  portalMesh = null;
+}
+
+function loadLevel(index) {
+  clearLevel();
+  state.levelIndex = index;
+  state.levelTime = 0;
+  state.cameraYaw = 0;
+
+  const lvl = LEVELS[index];
+  scene.background = new THREE.Color(lvl.skyColor);
+  scene.fog = new THREE.Fog(lvl.fogColor, 48, 145);
+  hemiLight.color.setHex(lvl.ambientColor);
+
+  worldGroup = new THREE.Group();
+  scene.add(worldGroup);
+
+  // Plano de lava si aplica
+  if (lvl.hazardPlaneY !== null && lvl.hazardPlaneY !== undefined) {
+    const lava = new THREE.Mesh(
+      new THREE.PlaneGeometry(240, 240),
+      new THREE.MeshBasicMaterial({ color: lvl.hazardColor || 0xea580c })
+    );
+    lava.rotation.x = -Math.PI / 2;
+    lava.position.set(0, lvl.hazardPlaneY, -40);
+    worldGroup.add(lava);
+  }
+
+  // Plataformas
+  for (const pDef of lvl.platforms) {
+    const [w, h, dLen] = pDef.size;
+    const pGroup = new THREE.Group();
+    const base = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, dLen),
+      new THREE.MeshStandardMaterial({ color: pDef.color, roughness: 0.8 })
+    );
+    base.receiveShadow = true;
+    base.castShadow = true;
+    pGroup.add(base);
+
+    const top = new THREE.Mesh(
+      new THREE.BoxGeometry(w + 0.08, 0.22, dLen + 0.08),
+      new THREE.MeshStandardMaterial({ color: pDef.topColor, roughness: 0.65 })
+    );
+    top.position.y = h / 2 - 0.05;
+    top.receiveShadow = true;
+    pGroup.add(top);
+
+    pGroup.position.set(...pDef.pos);
+    worldGroup.add(pGroup);
+
+    platforms.push({
+      mesh: pGroup,
+      basePos: new THREE.Vector3(...pDef.pos),
+      pos: new THREE.Vector3(...pDef.pos),
+      prevPos: new THREE.Vector3(...pDef.pos),
+      delta: new THREE.Vector3(),
+      size: new THREE.Vector3(w, h, dLen),
+      move: pDef.move || null,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Trampolines
+  for (const bDef of lvl.bouncePads) {
+    const mesh = createBouncePad(Boolean(bDef.isGold));
+    mesh.position.set(...bDef.pos);
+    const active = !bDef.unlockOnBoss;
+    mesh.visible = active;
+    worldGroup.add(mesh);
+    bouncePads.push({
+      mesh,
+      pos: new THREE.Vector3(...bDef.pos),
+      isGold: Boolean(bDef.isGold),
+      unlockOnBoss: Boolean(bDef.unlockOnBoss),
+      active,
+    });
+  }
+
+  // Banderas de control
+  for (const cDef of lvl.checkpoints) {
+    const mesh = createCheckpoint();
+    mesh.position.set(...cDef.pos);
+    worldGroup.add(mesh);
+    checkpoints.push({
+      mesh,
+      pos: new THREE.Vector3(...cDef.pos),
+      activated: false,
+      switchTheme: cDef.switchTheme || null,
+      toast: cDef.toast || '🚩 ¡Punto de control activado!',
+      joke: cDef.joke || null,
+    });
+  }
+
+  // Sobres de dinero
+  for (const ePos of lvl.envelopes) {
+    const mesh = createEnvelope();
+    mesh.position.set(...ePos);
+    worldGroup.add(mesh);
+    envelopes.push({
+      mesh,
+      baseY: ePos[1],
+      pos: new THREE.Vector3(...ePos),
+      collected: false,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Latas de Coca-Cola
+  for (const cPos of lvl.colaCans || []) {
+    const mesh = createColaCan();
+    mesh.position.set(...cPos);
+    worldGroup.add(mesh);
+    colaCans.push({
+      mesh,
+      baseY: cPos[1],
+      pos: new THREE.Vector3(...cPos),
+      collected: false,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Latas de Pepsi (quitan puntos/sobres)
+  for (const pPos of lvl.pepsiCans || []) {
+    const mesh = createPepsiCan();
+    mesh.position.set(...pPos);
+    worldGroup.add(mesh);
+    pepsiCans.push({
+      mesh,
+      baseY: pPos[1],
+      pos: new THREE.Vector3(...pPos),
+      collected: false,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Enemigos y jefes con camiseta del Barça
+  for (const enDef of lvl.enemies) {
+    const mesh = createEnemy(enDef.type);
+    mesh.position.set(...enDef.pos);
+    worldGroup.add(mesh);
+    enemies.push({
+      mesh,
+      type: enDef.type,
+      name: enDef.name || null,
+      isBoss: enDef.type === 'lluis' || enDef.type === 'andres' || enDef.type === 'flick',
+      basePos: new THREE.Vector3(...enDef.pos),
+      pos: new THREE.Vector3(...enDef.pos),
+      axis: enDef.axis || 'x',
+      range: enDef.range || 2,
+      speed: enDef.speed || 2.5,
+      dir: 1,
+      hp: enDef.hp || 1,
+      maxHp: enDef.hp || 1,
+      alive: true,
+      hurtTimer: 0,
+      radius: enDef.type === 'flick' ? 0.95 : enDef.type === 'lluis' || enDef.type === 'andres' ? 0.8 : 0.62,
+      height: enDef.type === 'flick' ? 2.4 : enDef.type === 'lluis' || enDef.type === 'andres' ? 2.0 : 1.55,
+    });
+  }
+
+  // Decoración
+  for (const dec of lvl.decorations) {
+    const mesh = createDecoration(dec.type);
+    mesh.position.set(...dec.pos);
+    worldGroup.add(mesh);
+  }
+
+  // Meta (Portal o Torre + Princesa Angelina)
+  if (lvl.goal.type === 'portal') {
+    portalMesh = createPortal();
+    portalMesh.position.set(...lvl.goal.pos);
+    worldGroup.add(portalMesh);
+  } else {
+    const tower = createCastleTower();
+    tower.position.set(lvl.goal.pos[0], lvl.goal.pos[1] - 0.1, lvl.goal.pos[2]);
+    worldGroup.add(tower);
+
+    princessMesh = createPrincess();
+    princessMesh.position.set(...lvl.goal.pos);
+    worldGroup.add(princessMesh);
+  }
+
+  // Borja + sombra proyectada
+  heroMesh = createHero();
+  setHeroTheme(heroMesh, lvl.heroTheme || 'neutral');
+  worldGroup.add(heroMesh);
+
+  shadowDisc = new THREE.Mesh(
+    new THREE.CircleGeometry(0.55, 18),
+    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.36, depthWrite: false })
+  );
+  shadowDisc.rotation.x = -Math.PI / 2;
+  worldGroup.add(shadowDisc);
+
+  // Posición inicial
+  player.pos.set(...lvl.spawn);
+  player.respawnPos.set(...lvl.spawn);
+  player.vel.set(0, 0, 0);
+  player.grounded = false;
+  player.jumpsUsed = 0;
+  player.invulnTimer = 0;
+  player.dashTimer = 0;
+  player.dashCooldown = 0;
+  player.colaTimer = 0;
+  player.smokeTimer = 0;
+  player.facing = Math.PI;
+  heroMesh.position.copy(player.pos);
+
+  camera.position.set(player.pos.x, player.pos.y + 5.5, player.pos.z + 10.5);
+  camera.lookAt(player.pos.x, player.pos.y + 1.2, player.pos.z);
+
+  updateHUD();
+  showToast(lvl.subtitle, 3.0);
+  showBorjaJoke(lvl.introJoke || 'general', 4.8);
+}
+
+// Tienda de mejoras
+function renderShop() {
+  shopBalanceEl.textContent = String(state.envelopes);
+  shopListEl.innerHTML = '';
+
+  for (const item of UPGRADE_DEFS) {
+    const row = document.createElement('div');
+    row.className = 'shop-item';
+
+    const level = item.id === 'life' ? state.lives : state.upgrades[item.id];
+    const isMax = item.id === 'life' ? state.lives >= state.maxLives : level >= item.max;
+    const canBuy = !isMax && state.envelopes >= item.cost;
+
+    const info = document.createElement('div');
+    info.className = 'shop-info';
+    const levelLabel = item.id === 'life' ? `Vidas: ${state.lives}/${state.maxLives}` : `Nv. ${level}/${item.max}`;
+    info.innerHTML = `<strong>${item.name} (${levelLabel})</strong><span>${item.desc}</span>`;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'shop-buy';
+    btn.disabled = !canBuy;
+    btn.textContent = isMax ? 'Máximo' : `✉️ ${item.cost}`;
+    btn.addEventListener('click', () => {
+      if (state.envelopes < item.cost || isMax) return;
+      state.envelopes -= item.cost;
+      if (item.id === 'life') {
+        state.lives = Math.min(state.maxLives, state.lives + 1);
+      } else {
+        state.upgrades[item.id] += 1;
+      }
+      sound.playCheckpoint();
+      updateHUD();
+      renderShop();
+    });
+
+    row.append(info, btn);
+    shopListEl.appendChild(row);
+  }
+}
+
+function openShop() {
+  if (state.mode !== 'playing') return;
+  state.mode = 'paused';
+  renderShop();
+  modalShop.showModal();
+}
+
+function pauseGame() {
+  if (state.mode !== 'playing') return;
+  state.mode = 'paused';
+  modalPause.showModal();
+}
+
+function startNewRun(startIdx) {
+  state.lives = 3;
+  state.envelopes = 0;
+  state.totalEnvelopes = 0;
+  state.totalTime = 0;
+  state.upgrades = { speed: 0, jump: 0, dash: 0 };
+  loadLevel(startIdx);
+  state.mode = 'playing';
+}
+
+// Gestión de diálogos nativos (reset de returnValue al cerrar)
+modalStart.addEventListener('close', () => {
+  const val = modalStart.returnValue;
+  modalStart.returnValue = '';
+  if (val === 'play') {
+    sound.unlock();
+    startNewRun(state.selectedStartLevel);
+  }
+});
+
+modalShop.addEventListener('close', () => {
+  modalShop.returnValue = '';
+  if (state.mode === 'paused') state.mode = 'playing';
+});
+
+modalPause.addEventListener('close', () => {
+  const val = modalPause.returnValue;
+  modalPause.returnValue = '';
+  if (val === 'resume') state.mode = 'playing';
+  else if (val === 'restart') {
+    loadLevel(state.levelIndex);
+    state.mode = 'playing';
+  } else if (val === 'menu') {
+    state.mode = 'menu';
+    modalStart.showModal();
+  }
+});
+
+modalGameOver.addEventListener('close', () => {
+  const val = modalGameOver.returnValue;
+  modalGameOver.returnValue = '';
+  if (val === 'restart') {
+    state.lives = 3;
+    loadLevel(state.levelIndex);
+    state.mode = 'playing';
+  } else {
+    state.mode = 'menu';
+    modalStart.showModal();
+  }
+});
+
+modalLevelClear.addEventListener('close', () => {
+  const val = modalLevelClear.returnValue;
+  modalLevelClear.returnValue = '';
+  if (val === 'next') {
+    loadLevel(state.levelIndex + 1);
+    state.mode = 'playing';
+  } else {
+    loadLevel(state.levelIndex);
+    state.mode = 'playing';
+  }
+});
+
+modalVictory.addEventListener('close', () => {
+  const val = modalVictory.returnValue;
+  modalVictory.returnValue = '';
+  if (val === 'replay') {
+    startNewRun(0);
+  } else {
+    state.mode = 'menu';
+    modalStart.showModal();
+  }
+});
+
+// Selector de nivel inicial
+document.querySelectorAll('[data-start-level]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-start-level]').forEach((b) => b.classList.remove('is-active'));
+    btn.classList.add('is-active');
+    state.selectedStartLevel = Number(btn.dataset.startLevel) || 0;
+  });
+});
+
+btnMute.addEventListener('click', () => {
+  sound.toggleMute();
+  updateHUD();
+});
+btnCamReset.addEventListener('click', () => {
+  state.cameraYaw = 0;
+  showToast('🎥 Cámara centrada', 1.2);
+});
+btnPause.addEventListener('click', pauseGame);
+btnShop.addEventListener('click', openShop);
+btnJoke.addEventListener('click', () => showBorjaJoke('general', 4.6));
+
+// Físicas y actualización por frame
+function hurtBorja(knockDir) {
+  if (player.invulnTimer > 0) return;
+  state.lives -= 1;
+  sound.playHurt();
+  updateHUD();
+
+  if (state.lives <= 0) {
+    state.mode = 'ended';
+    modalGameOver.showModal();
+    return;
+  }
+
+  player.invulnTimer = 1.4;
+  player.vel.y = 8.5;
+  if (knockDir) {
+    player.vel.x = knockDir.x * 7;
+    player.vel.z = knockDir.z * 7;
+  }
+  showToast('💔 ¡Cuidado, Borja!', 1.6);
+}
+
+function respawnBorja() {
+  state.lives -= 1;
+  sound.playHurt();
+  updateHUD();
+  if (state.lives <= 0) {
+    state.mode = 'ended';
+    modalGameOver.showModal();
+    return;
+  }
+  player.pos.copy(player.respawnPos);
+  player.vel.set(0, 0, 0);
+  player.invulnTimer = 1.4;
+  showToast('🔄 De vuelta al punto de control', 1.8);
+}
+
+function updatePlatforms(time) {
+  for (const p of platforms) {
+    p.prevPos.copy(p.pos);
+    if (p.move) {
+      const offset = Math.sin(time * p.move.speed + p.phase) * p.move.range;
+      p.pos.copy(p.basePos);
+      p.pos[p.move.axis] += offset;
+      p.mesh.position.copy(p.pos);
+    }
+    p.delta.subVectors(p.pos, p.prevPos);
+  }
+}
+
+function updatePlayer(dt) {
+  if (player.colaTimer > 0) player.colaTimer = Math.max(0, player.colaTimer - dt);
+  const colaBoost = player.colaTimer > 0 ? 1.25 : 1.0;
+  const colaJumpBoost = player.colaTimer > 0 ? 1.08 : 1.0;
+
+  const moveSpeed = 8.5 * (1 + state.upgrades.speed * 0.16) * colaBoost;
+  const jumpForce = 13.2 * (1 + state.upgrades.jump * 0.11) * colaJumpBoost;
+  const dashBoost = 19 * (1 + state.upgrades.dash * 0.14);
+  const dashCdMax = Math.max(0.45, 1.0 - state.upgrades.dash * 0.18);
+
+  // Humo sutil del Marlboro de Borja
+  player.smokeTimer += dt;
+  if (player.smokeTimer >= 1.15) {
+    player.smokeTimer = 0;
+    const smokePos = player.pos.clone().add(
+      new THREE.Vector3(Math.sin(player.facing) * 0.36, 1.48, Math.cos(player.facing) * 0.36)
+    );
+    spawnParticles(smokePos, 0xcbd5e1, 2, 1.2);
+  }
+
+  // Rotación de cámara
+  state.cameraYaw += controls.consumeCameraDelta(dt);
+
+  // Movimiento relativo a la cámara
+  const input = controls.getMoveVector();
+  const sinY = Math.sin(state.cameraYaw);
+  const cosY = Math.cos(state.cameraYaw);
+  const worldMoveX = input.x * cosY + input.y * sinY;
+  const worldMoveZ = -input.x * sinY + input.y * cosY;
+
+  if (player.grounded && player.standingPlatform) {
+    player.pos.add(player.standingPlatform.delta);
+  }
+
+  if (player.dashCooldown > 0) player.dashCooldown -= dt;
+  if (player.dashTimer > 0) player.dashTimer -= dt;
+  if (player.invulnTimer > 0) player.invulnTimer -= dt;
+
+  // Impulso (Dash)
+  if (controls.consumeDash() && player.dashCooldown <= 0) {
+    player.dashTimer = 0.2;
+    player.dashCooldown = dashCdMax;
+    const dirX = Math.sin(player.facing);
+    const dirZ = Math.cos(player.facing);
+    player.vel.x = dirX * dashBoost;
+    player.vel.z = dirZ * dashBoost;
+    player.vel.y = Math.max(player.vel.y, 1.5);
+    sound.playDash();
+    spawnParticles(player.pos.clone().add(new THREE.Vector3(0, 0.6, 0)), 0xf59e0b, 10, 4);
+  }
+
+  if (player.dashTimer <= 0) {
+    const targetVx = worldMoveX * moveSpeed;
+    const targetVz = worldMoveZ * moveSpeed;
+    const accel = player.grounded ? 14 : 8.5;
+    player.vel.x += (targetVx - player.vel.x) * Math.min(1, accel * dt);
+    player.vel.z += (targetVz - player.vel.z) * Math.min(1, accel * dt);
+  }
+
+  if (Math.hypot(worldMoveX, worldMoveZ) > 0.12) {
+    const targetFacing = Math.atan2(worldMoveX, worldMoveZ);
+    let diff = targetFacing - player.facing;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+    player.facing += diff * Math.min(1, 14 * dt);
+  }
+
+  // Salto + Coyote time + Doble salto
+  if (player.grounded) {
+    player.coyoteTimer = 0.14;
+    player.jumpsUsed = 0;
+  } else {
+    player.coyoteTimer = Math.max(0, player.coyoteTimer - dt);
+  }
+
+  if (controls.consumeJump()) {
+    player.jumpBuffer = 0.14;
+  } else {
+    player.jumpBuffer = Math.max(0, player.jumpBuffer - dt);
+  }
+
+  if (player.jumpBuffer > 0) {
+    if (player.coyoteTimer > 0) {
+      player.vel.y = jumpForce;
+      player.grounded = false;
+      player.coyoteTimer = 0;
+      player.jumpBuffer = 0;
+      player.jumpsUsed = 1;
+      sound.playJump();
+      spawnParticles(player.pos, 0xe2e8f0, 6, 2.5);
+    } else if (player.jumpsUsed < 2) {
+      player.vel.y = jumpForce * 0.94;
+      player.jumpsUsed = 2;
+      player.jumpBuffer = 0;
+      player.spinTimer = 0.35;
+      sound.playDoubleJump();
+      spawnParticles(player.pos, 0x38bdf8, 10, 3.5);
+    }
+  }
+
+  // Gravedad
+  player.vel.y -= 32 * dt;
+  player.vel.y = Math.max(player.vel.y, -26);
+
+  // Integración y colisión simple con plataformas (eje Y + empuje lateral)
+  const prevY = player.pos.y;
+  player.pos.x += player.vel.x * dt;
+  player.pos.z += player.vel.z * dt;
+  player.pos.y += player.vel.y * dt;
+
+  player.grounded = false;
+  player.standingPlatform = null;
+  let shadowY = -999;
+
+  const pRadius = 0.42;
+  for (const plat of platforms) {
+    const halfW = plat.size.x / 2 + pRadius;
+    const halfD = plat.size.z / 2 + pRadius;
+    const topY = plat.pos.y + plat.size.y / 2;
+    const botY = plat.pos.y - plat.size.y / 2;
+
+    const insideXZ =
+      Math.abs(player.pos.x - plat.pos.x) <= halfW &&
+      Math.abs(player.pos.z - plat.pos.z) <= halfD;
+
+    if (insideXZ) {
+      if (topY <= player.pos.y + 0.15 && topY > shadowY) {
+        shadowY = topY;
+      }
+
+      if (player.vel.y <= 0 && prevY >= topY - 0.35 && player.pos.y <= topY) {
+        player.pos.y = topY;
+        player.vel.y = 0;
+        player.grounded = true;
+        player.standingPlatform = plat;
+      } else if (player.pos.y + 1.6 > botY && player.pos.y < topY - 0.35) {
+        // Colisión lateral contra el borde de la plataforma
+        const dx = player.pos.x - plat.pos.x;
+        const dz = player.pos.z - plat.pos.z;
+        const overlapX = halfW - Math.abs(dx);
+        const overlapZ = halfD - Math.abs(dz);
+        if (overlapX < overlapZ) {
+          player.pos.x += dx > 0 ? overlapX : -overlapX;
+          player.vel.x = 0;
+        } else {
+          player.pos.z += dz > 0 ? overlapZ : -overlapZ;
+          player.vel.z = 0;
+        }
+      }
+    }
+  }
+
+  // Sombra proyectada bajo Borja
+  if (shadowY > -500) {
+    shadowDisc.visible = true;
+    shadowDisc.position.set(player.pos.x, shadowY + 0.03, player.pos.z);
+    const heightDiff = Math.max(0, player.pos.y - shadowY);
+    const s = Math.max(0.35, 1 - heightDiff * 0.1);
+    shadowDisc.scale.setScalar(s);
+  } else {
+    shadowDisc.visible = false;
+  }
+
+  // Animación del modelo de Borja
+  heroMesh.position.copy(player.pos);
+  heroMesh.rotation.y = player.facing;
+  heroMesh.visible = player.invulnTimer <= 0 || Math.floor(player.invulnTimer * 14) % 2 === 0;
+
+  if (player.spinTimer > 0) {
+    player.spinTimer -= dt;
+    heroMesh.userData.body.rotation.y += dt * 18;
+  } else {
+    heroMesh.userData.body.rotation.y = 0;
+  }
+
+  const speedHoriz = Math.hypot(player.vel.x, player.vel.z);
+  if (player.grounded && speedHoriz > 0.6) {
+    player.walkPhase += dt * speedHoriz * 1.6;
+    const swing = Math.sin(player.walkPhase) * 0.55;
+    heroMesh.userData.leftLeg.rotation.x = swing;
+    heroMesh.userData.rightLeg.rotation.x = -swing;
+    heroMesh.userData.leftArm.rotation.x = -swing * 0.8;
+    heroMesh.userData.rightArm.rotation.x = swing * 0.8;
+    heroMesh.userData.cape.rotation.x = 0.25 + Math.abs(swing) * 0.25;
+  } else {
+    heroMesh.userData.leftLeg.rotation.x = 0;
+    heroMesh.userData.rightLeg.rotation.x = 0;
+    heroMesh.userData.leftArm.rotation.x = player.grounded ? 0 : -0.5;
+    heroMesh.userData.rightArm.rotation.x = player.grounded ? 0 : -0.5;
+  }
+
+  // Caída al vacío o lava
+  const lvl = LEVELS[state.levelIndex];
+  const fallLimit = lvl.hazardPlaneY !== null && lvl.hazardPlaneY !== undefined ? lvl.hazardPlaneY + 0.3 : -14;
+  if (player.pos.y < fallLimit) {
+    respawnBorja();
+  }
+}
+
+function updateWorldItems(dt, time) {
+  // Trampolines
+  for (const pad of bouncePads) {
+    if (!pad.active) continue;
+    const dist = Math.hypot(player.pos.x - pad.pos.x, player.pos.z - pad.pos.z);
+    if (dist < 1.15 && Math.abs(player.pos.y - pad.pos.y) < 1.0) {
+      player.vel.y = pad.isGold ? 21.5 : 19.5;
+      player.grounded = false;
+      player.jumpsUsed = 1;
+      sound.playBounce();
+      spawnParticles(pad.pos, pad.isGold ? 0xfacc15 : 0xef4444, 14, 5);
+    }
+  }
+
+  // Banderas de control
+  for (const cp of checkpoints) {
+    if (cp.activated) continue;
+    if (player.pos.distanceTo(cp.pos) < 1.6) {
+      cp.activated = true;
+      cp.mesh.userData.flagMat.color.setHex(0x10b981);
+      cp.mesh.userData.flagMat.emissive.setHex(0x047857);
+      player.respawnPos.set(cp.pos.x, cp.pos.y + 1.2, cp.pos.z);
+      sound.playCheckpoint();
+      if (cp.switchTheme) {
+        setHeroTheme(heroMesh, cp.switchTheme);
+      }
+      const particleColor = cp.switchTheme === 'red' ? 0xef4444 : 0x22c55e;
+      spawnParticles(cp.pos.clone().add(new THREE.Vector3(0, 1.8, 0)), particleColor, 16, 4);
+      showToast(cp.toast, 3.2);
+      if (cp.joke) {
+        showBorjaJoke(cp.joke, 5.0);
+      }
+    }
+  }
+
+  // Sobres de dinero
+  for (const env of envelopes) {
+    if (env.collected) continue;
+    env.mesh.rotation.y += dt * 2.4;
+    env.mesh.position.y = env.baseY + Math.sin(time * 3 + env.phase) * 0.22;
+
+    const dx = player.pos.x - env.pos.x;
+    const dz = player.pos.z - env.pos.z;
+    const dy = player.pos.y + 0.8 - env.mesh.position.y;
+    if (Math.hypot(dx, dz) < 1.15 && Math.abs(dy) < 1.2) {
+      env.collected = true;
+      env.mesh.visible = false;
+      state.envelopes += 1;
+      state.totalEnvelopes += 1;
+      sound.playCoin();
+      updateHUD();
+      spawnParticles(env.mesh.position, 0x22c55e, 10, 4);
+      if (state.totalEnvelopes % 3 === 0) {
+        showBorjaJoke('envelope', 4.5);
+      }
+    }
+  }
+
+  // Latas de Coca-Cola (Turbo 6s)
+  for (const can of colaCans) {
+    if (can.collected) continue;
+    can.mesh.rotation.y += dt * 3.0;
+    can.mesh.position.y = can.baseY + Math.sin(time * 3.4 + can.phase) * 0.2;
+
+    const dx = player.pos.x - can.pos.x;
+    const dz = player.pos.z - can.pos.z;
+    const dy = player.pos.y + 0.8 - can.mesh.position.y;
+    if (Math.hypot(dx, dz) < 1.15 && Math.abs(dy) < 1.2) {
+      can.collected = true;
+      can.mesh.visible = false;
+      player.colaTimer = 6.0;
+      sound.playBounce();
+      spawnParticles(can.mesh.position, 0xef4444, 14, 5);
+      showToast('🥤 ¡Subidón de Coca-Cola! Turbo 6s', 2.4);
+      showBorjaJoke('cola', 4.5);
+    }
+  }
+
+  // Latas de Pepsi (trampa: quita 2 sobres y corta el turbo)
+  for (const pepsi of pepsiCans) {
+    if (pepsi.collected) continue;
+    pepsi.mesh.rotation.y -= dt * 2.6;
+    pepsi.mesh.position.y = pepsi.baseY + Math.sin(time * 3.1 + pepsi.phase) * 0.2;
+
+    const dx = player.pos.x - pepsi.pos.x;
+    const dz = player.pos.z - pepsi.pos.z;
+    const dy = player.pos.y + 0.8 - pepsi.mesh.position.y;
+    if (Math.hypot(dx, dz) < 1.15 && Math.abs(dy) < 1.2) {
+      pepsi.collected = true;
+      pepsi.mesh.visible = false;
+      player.colaTimer = 0;
+      state.envelopes = Math.max(0, state.envelopes - 2);
+      sound.playHurt();
+      updateHUD();
+      spawnParticles(pepsi.mesh.position, 0x2563eb, 14, 5);
+      showToast('🤢 ¡Puaj, Pepsi! -2 sobres', 2.4);
+      showBorjaJoke('pepsi', 4.6);
+    }
+  }
+
+  // Latas de Coca-Cola
+  for (const cPos of lvl.colaCans || []) {
+    const mesh = createColaCan();
+    mesh.position.set(...cPos);
+    worldGroup.add(mesh);
+    colaCans.push({
+      mesh,
+      baseY: cPos[1],
+      pos: new THREE.Vector3(...cPos),
+      collected: false,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Latas de Pepsi (quitan puntos/sobres)
+  for (const pPos of lvl.pepsiCans || []) {
+    const mesh = createPepsiCan();
+    mesh.position.set(...pPos);
+    worldGroup.add(mesh);
+    pepsiCans.push({
+      mesh,
+      baseY: pPos[1],
+      pos: new THREE.Vector3(...pPos),
+      collected: false,
+      phase: Math.random() * Math.PI * 2,
+    });
+  }
+
+  // Enemigos y jefes con camiseta del Barça
+  for (const en of enemies) {
+    if (!en.alive) continue;
+    if (en.hurtTimer > 0) en.hurtTimer -= dt;
+
+    en.pos[en.axis] += en.dir * en.speed * dt;
+    const offset = en.pos[en.axis] - en.basePos[en.axis];
+    if (Math.abs(offset) >= en.range) {
+      en.dir *= -1;
+      en.pos[en.axis] = en.basePos[en.axis] + Math.sign(offset) * en.range;
+    }
+
+    en.mesh.position.copy(en.pos);
+    en.mesh.rotation.y = en.axis === 'x' ? (en.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : en.dir > 0 ? 0 : Math.PI;
+    en.mesh.visible = en.hurtTimer <= 0 || Math.floor(en.hurtTimer * 18) % 2 === 0;
+
+    // Animación de marcha
+    const walk = Math.sin(time * en.speed * 3) * 0.45;
+    en.mesh.userData.leftLeg.rotation.x = walk;
+    en.mesh.userData.rightLeg.rotation.x = -walk;
+
+    const dx = player.pos.x - en.pos.x;
+    const dz = player.pos.z - en.pos.z;
+    const horizDist = Math.hypot(dx, dz);
+
+    if (horizDist < en.radius + 0.45 && player.pos.y < en.pos.y + en.height && player.pos.y + 1.5 > en.pos.y) {
+      // ¿Borja cae encima para pisarlo?
+      if (player.vel.y < -0.5 && player.pos.y >= en.pos.y + en.height * 0.48) {
+        if (en.hurtTimer > 0) continue;
+        en.hp -= 1;
+        player.vel.y = 11.5;
+        player.jumpsUsed = 1;
+        sound.playStomp();
+        spawnParticles(en.pos.clone().add(new THREE.Vector3(0, 1.0, 0)), 0xfef08a, 14, 5);
+
+        if (en.hp <= 0) {
+          en.alive = false;
+          en.mesh.visible = false;
+          if (en.type === 'lluis') {
+            showToast('💥 ¡Borja ha derrotado a Lluis!', 2.8);
+            showBorjaJoke('lluis', 4.8);
+          } else if (en.type === 'andres') {
+            showToast('💥 ¡Borja ha derrotado a Andrés!', 2.8);
+            showBorjaJoke('andres', 4.8);
+          } else if (en.type === 'flick') {
+            showToast('🏆 ¡Flick derrotado! Usa el trampolín dorado para rescatar a Angelina', 4.0);
+            showBorjaJoke('flick', 4.8);
+            for (const pad of bouncePads) {
+              if (pad.unlockOnBoss) {
+                pad.active = true;
+                pad.mesh.visible = true;
+                spawnParticles(pad.pos, 0xfacc15, 22, 6);
+              }
+            }
+          } else {
+            showBorjaJoke('stomp', 3.8);
+          }
+        } else {
+          en.hurtTimer = 0.85;
+          showToast(`👊 ¡Golpe a ${en.name}! Le quedan ${en.hp} vidas`, 2.0);
+        }
+      } else {
+        const knock = new THREE.Vector3(dx, 0, dz).normalize();
+        hurtBorja(knock);
+      }
+    }
+  }
+
+  // Meta del nivel
+  const lvl = LEVELS[state.levelIndex];
+  if (portalMesh) {
+    portalMesh.userData.torus.rotation.z += dt * 1.4;
+    const gPos = new THREE.Vector3(...lvl.goal.pos);
+    if (player.pos.distanceTo(gPos) < 1.8) {
+      sound.playLevelClear();
+      state.mode = 'paused';
+      const secs = Math.round(state.levelTime);
+      clearStatsEl.textContent = `Sobres: ✉️ ${state.envelopes} · Tiempo del nivel: ${secs}s`;
+      modalLevelClear.showModal();
+    }
+  } else if (princessMesh) {
+    princessMesh.userData.heart.rotation.y += dt * 2.2;
+    princessMesh.userData.heart.position.y = 2.35 + Math.sin(time * 3.5) * 0.14;
+    princessMesh.userData.leftArm.rotation.z = 0.6 + Math.sin(time * 5) * 0.25;
+    princessMesh.userData.rightArm.rotation.z = -0.6 - Math.sin(time * 5) * 0.25;
+
+    const pPos = new THREE.Vector3(...lvl.goal.pos);
+    if (player.pos.distanceTo(pPos) < 2.2) {
+      sound.playVictory();
+      state.mode = 'victory';
+      showBorjaJoke('victory', 6.0);
+      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xf43f5e, 30, 7);
+      spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 30, 7);
+      const totalSecs = Math.round(state.totalTime);
+      victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
+      setTimeout(() => {
+        if (state.mode === 'victory') modalVictory.showModal();
+      }, 1500);
+    }
+  }
+}
+
+function updateParticles(dt) {
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const p = particles[i];
+    p.life -= dt;
+    if (p.life <= 0) {
+      scene.remove(p.mesh);
+      particles.splice(i, 1);
+      continue;
+    }
+    p.vel.y -= 18 * dt;
+    p.mesh.position.addScaledVector(p.vel, dt);
+    p.mesh.scale.setScalar(Math.max(0.1, p.life * 1.4));
+  }
+}
+
+function updateCamera(dt, time) {
+  if (state.mode === 'victory' && princessMesh) {
+    const target = princessMesh.position;
+    const angle = time * 0.9;
+    camera.position.set(target.x + Math.sin(angle) * 7, target.y + 3.2, target.z + Math.cos(angle) * 7);
+    camera.lookAt(target.x, target.y + 1.2, target.z);
+    return;
+  }
+
+  const dist = 10.5;
+  const height = 5.4;
+  const idealX = player.pos.x + Math.sin(state.cameraYaw) * dist;
+  const idealZ = player.pos.z + Math.cos(state.cameraYaw) * dist;
+  const idealY = player.pos.y + height;
+
+  const smooth = 1 - Math.exp(-8 * dt);
+  camera.position.x += (idealX - camera.position.x) * smooth;
+  camera.position.y += (idealY - camera.position.y) * smooth;
+  camera.position.z += (idealZ - camera.position.z) * smooth;
+  camera.lookAt(player.pos.x, player.pos.y + 1.3, player.pos.z);
+
+  // Mantener luz direccional centrada cerca de Borja
+  dirLight.position.set(player.pos.x + 14, player.pos.y + 26, player.pos.z + 16);
+  dirLight.target.position.copy(player.pos);
+}
+
+// Bucle principal
+let lastTime = performance.now();
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now;
+  const time = now / 1000;
+
+  if (state.toastTimer > 0) {
+    state.toastTimer -= dt;
+    if (state.toastTimer <= 0) toastEl.hidden = true;
+  }
+
+  if (state.speechTimer > 0) {
+    state.speechTimer -= dt;
+    if (state.speechTimer <= 0) speechEl.hidden = true;
+  }
+
+  if (state.mode === 'playing') {
+    state.levelTime += dt;
+    state.totalTime += dt;
+    state.autoJokeTimer -= dt;
+    if (state.autoJokeTimer <= 0) {
+      state.autoJokeTimer = 18;
+      if (speechEl.hidden) showBorjaJoke('general', 4.4);
+    }
+
+    updatePlatforms(time);
+    updatePlayer(dt);
+    updateWorldItems(dt, time);
+    updateParticles(dt);
+    updateCamera(dt, time);
+  } else if (state.mode === 'victory') {
+    updateParticles(dt);
+    updateCamera(dt, time);
+  }
+
+  renderer.render(scene, camera);
+}
+
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+// Registro PWA del Service Worker
+if ('serviceWorker' in navigator) {
+  try {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  } catch {
+    // Ignorar en entornos sin SW
+  }
+}
+
+// Arranque inicial
+loadLevel(0);
+modalStart.showModal();
+requestAnimationFrame(animate);

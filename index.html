@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#1e3a8a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Borja 3D">
+  <meta name="description" content="Borja rescata a la princesa Angelina frente a Lluis, Andrés, Flick y sus hordas del Barça en 3D.">
+  <title>Borja y el Rescate de Angelina 3D</title>
+
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="apple-touch-icon" href="./icons/icon.svg">
+  <link rel="stylesheet" href="./styles.css">
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+      }
+    }
+  </script>
+</head>
+<body>
+  <main id="app">
+    <canvas id="game-canvas" aria-label="Escenario 3D del juego de Borja rescatando a Angelina"></canvas>
+
+    <!-- Barra superior HUD -->
+    <header id="hud" aria-label="Información de la partida">
+      <div class="hud-group">
+        <span id="hud-level" class="hud-pill hud-level">Nivel 1 · Pradera</span>
+        <span id="hud-lives" class="hud-pill" aria-label="Vidas de Borja">❤️❤️❤️</span>
+        <span id="hud-envelopes" class="hud-pill hud-money" aria-label="Sobres de dinero">✉️ 0</span>
+      </div>
+
+      <div class="hud-group">
+        <button id="btn-shop" type="button" class="hud-btn hud-btn-accent" aria-label="Mejorar habilidades con sobres" title="Mejoras">🛒</button>
+        <button id="btn-joke" type="button" class="hud-btn" aria-label="Contar un chiste de Borja" title="Chiste de Borja">💬</button>
+        <button id="btn-mute" type="button" class="hud-btn" aria-label="Silenciar o activar sonido" title="Sonido">🔊</button>
+        <button id="btn-cam-reset" type="button" class="hud-btn" aria-label="Centrar cámara" title="Centrar cámara">🎥</button>
+        <button id="btn-pause" type="button" class="hud-btn" aria-label="Pausar juego" title="Pausa">⏸️</button>
+      </div>
+    </header>
+
+    <!-- Avisos breves en pantalla -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    <!-- Bocadillo de chistes picantes de Borja -->
+    <aside id="borja-speech" class="speech-bubble" aria-live="polite" hidden>
+      <span class="speech-tag">😏 Borja dice:</span>
+      <p id="borja-speech-text"></p>
+    </aside>
+
+    <!-- Controles táctiles para móvil / tablet -->
+    <div id="touch-controls" aria-label="Controles táctiles">
+      <div id="joystick-zone" class="joystick-zone" aria-label="Joystick de movimiento">
+        <div id="joystick-base" class="joystick-base">
+          <div id="joystick-knob" class="joystick-knob"></div>
+        </div>
+      </div>
+
+      <div class="action-buttons">
+        <button id="btn-dash" type="button" class="touch-btn touch-dash" aria-label="Impulso rápido">
+          <span>⚡</span>
+          <small>Impulso</small>
+        </button>
+        <button id="btn-jump" type="button" class="touch-btn touch-jump" aria-label="Saltar y doble salto">
+          <span>⬆️</span>
+          <small>Saltar</small>
+        </button>
+      </div>
+    </div>
+  </main>
+
+  <!-- Diálogo inicial -->
+  <dialog id="modal-start" aria-labelledby="start-title">
+    <div class="modal-card">
+      <div class="modal-badge">👑 Aventura 3D</div>
+      <h1 id="start-title">El Rescate de Angelina</h1>
+      <p class="modal-lead">
+        <strong>Borja</strong> (amante de la <strong>Coca-Cola</strong> y su <strong>Marlboro</strong>) debe rescatar a la princesa <strong>Angelina</strong> enfrentándose a
+        <strong>Lluis</strong>, <strong>Andrés</strong>, a <strong>Hansi Flick</strong> y a rivales del Barça (aunque en el fondo sea culé, ¡no soporta cómo juega su equipo!). Recoge <strong>sobres ✉️</strong> para mejorar tus poderes.
+      </p>
+
+      <div class="controls-guide">
+        <div>
+          <strong>📱 Móvil (iPhone / Android)</strong>
+          <span>Joystick izquierdo para mover a Borja · Botones derechos para Saltar (x2 doble salto) e Impulso · Toca 🛒 para gastar sobres y 💬 para chistes picantes.</span>
+        </div>
+        <div>
+          <strong>💻 PC / Teclado</strong>
+          <span><kbd>WASD</kbd> o Flechas · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> impulso · <kbd>Q</kbd>/<kbd>E</kbd> cámara · <kbd>P</kbd> pausa.</span>
+        </div>
+      </div>
+
+      <div class="level-picker" role="group" aria-label="Elegir nivel inicial">
+        <button type="button" class="lvl-chip is-active" data-start-level="0">1. Elecciones</button>
+        <button type="button" class="lvl-chip" data-start-level="1">2. Lluis</button>
+        <button type="button" class="lvl-chip" data-start-level="2">3. Terraza</button>
+        <button type="button" class="lvl-chip" data-start-level="3">4. Andrés</button>
+        <button type="button" class="lvl-chip" data-start-level="4">5. Estadio</button>
+        <button type="button" class="lvl-chip" data-start-level="5">6. Flick</button>
+      </div>
+
+      <form method="dialog" class="modal-actions">
+        <button type="submit" value="play" class="btn-primary" autofocus>¡Jugar con Borja!</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Diálogo de mejoras con sobres de dinero -->
+  <dialog id="modal-shop" aria-labelledby="shop-title" closedby="any">
+    <div class="modal-card">
+      <div class="modal-badge gold">✉️ Sobres de Borja: <span id="shop-balance">0</span></div>
+      <h1 id="shop-title">Mejoras de habilidades</h1>
+      <p class="modal-lead">Invierte tus sobres recogidos para hacer a Borja imparable.</p>
+
+      <div id="shop-list" class="shop-list"></div>
+
+      <form method="dialog" class="modal-actions">
+        <button type="submit" value="close" class="btn-primary" autofocus>Volver a la aventura</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Diálogo de pausa -->
+  <dialog id="modal-pause" aria-labelledby="pause-title">
+    <div class="modal-card">
+      <h1 id="pause-title">Juego en pausa</h1>
+      <p class="modal-lead">Borja descansa un segundo antes de seguir a por Angelina.</p>
+      <form method="dialog" class="modal-actions stack">
+        <button type="submit" value="resume" class="btn-primary" autofocus>Reanudar</button>
+        <button type="submit" value="restart" class="btn-secondary">Reiniciar nivel</button>
+        <button type="submit" value="menu" class="btn-ghost">Menú principal</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Diálogo de derrota -->
+  <dialog id="modal-gameover" aria-labelledby="gameover-title">
+    <div class="modal-card">
+      <div class="modal-badge danger">💔 Sin vidas</div>
+      <h1 id="gameover-title">¡Borja ha caído!</h1>
+      <p class="modal-lead">Angelina sigue esperando en la torre. ¡No dejes que Flick se salga con la suya!</p>
+      <form method="dialog" class="modal-actions stack">
+        <button type="submit" value="restart" class="btn-primary" autofocus>Reintentar nivel</button>
+        <button type="submit" value="menu" class="btn-ghost">Menú principal</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Diálogo de nivel superado -->
+  <dialog id="modal-levelclear" aria-labelledby="clear-title">
+    <div class="modal-card">
+      <div class="modal-badge success">✨ Portal alcanzado</div>
+      <h1 id="clear-title">¡Nivel completado!</h1>
+      <p id="clear-stats" class="modal-stats"></p>
+      <form method="dialog" class="modal-actions stack">
+        <button type="submit" value="next" class="btn-primary" autofocus>Siguiente nivel</button>
+        <button type="submit" value="restart" class="btn-secondary">Repetir nivel</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Diálogo de victoria final -->
+  <dialog id="modal-victory" aria-labelledby="victory-title">
+    <div class="modal-card">
+      <div class="modal-badge gold">👑 ¡Misión cumplida!</div>
+      <h1 id="victory-title">¡Angelina rescatada!</h1>
+      <p class="modal-lead">
+        Borja ha vencido a Lluis, a Andrés, al malísimo Flick y a toda la tropa del Barça. ¡Angelina por fin está a salvo!
+      </p>
+      <p id="victory-stats" class="modal-stats"></p>
+      <form method="dialog" class="modal-actions stack">
+        <button type="submit" value="replay" class="btn-primary" autofocus>Jugar otra vez</button>
+        <button type="submit" value="menu" class="btn-ghost">Menú principal</button>
+      </form>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/game.js"></script>
+</body>
+</html>

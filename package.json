@@ -1,0 +1,10 @@
+{
+  "name": "rescate-princesa-3d",
+  "version": "1.0.0",
+  "description": "Videojuego de plataformas 3D instalable (PWA) para iPhone, Android y PC.",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.mjs",
+    "start": "node server.mjs"
+  }
+}
