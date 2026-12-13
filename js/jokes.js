@@ -33,6 +33,10 @@ const JOKES = {
     'Hoy rescatamos a Angelina; si mañana me secuestran a Zendaya, me paso el juego en tiempo récord y sin ropa de armadura. 🏃🔥',
     'Entre el póster de Zendaya en mi cuarto y Angelina esperándome arriba, tengo más inspiración que un poeta en primavera. 💋✨',
     'Si Hollywood me llama para hacer de doble con Zendaya, pido que me paguen en sobres y en escenas de cama. 🎬✉️😏',
+    'Como buen estanquero, tengo Marlboro de sobra, lotería, Coca-Cola… ¡y todas las consolas del mercado en la trastienda! 🚬🎮',
+    'Tengo la PS5, la Switch, la Xbox y hasta una Super Nintendo… ¡pero el único mando que quiero tocar esta noche es a Angelina! 🎮😘',
+    'A mí me gustan los juegos de mesa largos: un buen Catan de tarde y una partida sin reglas con Angelina de noche. 🎲🔥',
+    'En mi estanco despacho rápido para cerrar pronto y echarme un vicio en la Play antes de subir a la torre. 🚬🕹️',
   ],
   cola: [
     '¡Mmm, Coca-Cola bien fría! Con estas burbujas y un Marlboro después, Angelina no me suelta hasta mañana. 🥤🚬😏',
@@ -53,6 +57,25 @@ const JOKES = {
     '¿Quién ha dejado esto aquí? Seguro que fue Hansi Flick para cortarme el rollo antes de llegar a la cama. ⚽😤',
     'Pepsi caliente y sin sobres: la definición exacta de un lunes por la mañana. 🤢💸',
     'Prefiero tragar humo sin filtro que volver a darle un sorbo a esa cosa azulada. 🚬😒',
+  ],
+  estanco: [
+    '¡Bienvenidos al Estanco de Borja! Aquí hay Marlboro, Coca-Cola fría, sobres… ¡y detrás del mostrador tengo todas las consolas! 🚬🎮',
+    'Hoy abro el estanco solo para recoger los 10 sobres de la caja y salir disparado a por Angelina. ✉️🔥',
+    '¿Un cartón de Marlboro, un rasca o una partida a la Switch? Borja te atiende con sonrisa pícara. 😏🕹️',
+    'En mi estanco no entra ni un culé despistado sin llevarse un repaso… ¡menos si vienen con camiseta del Barça a molestar! ⚽😜',
+    'Entre el mostrador del estanco, mis juegos de mesa y la colección de consolas, solo me falta Angelina en la trastienda. 🎲💋',
+    'Cierro la persiana del estanco en cuanto llene la saca: ¡que Angelina y Zendaya no esperan! 🚬👑',
+    'Los clientes piden tabaco y yo pienso en tirar los dados en la cama real esta noche. 🎲🔥',
+  ],
+  friki: [
+    '¡Mi hábitat natural! Tablero gigante, dados de 20 caras y todas mis consolas enchufadas… ¡solo falta Angelina en modo cooperativo! 🎲🎮',
+    'Tengo todas las consolas del mundo, pero la partida más picante se juega en persona y sin mando inalámbrico. 🕹️😘',
+    'Tiro el dado y saco un 20 crítico en seducción: ¡tiembla, Angelina, que voy directo a la torre! 🎲🔥',
+    'Entre el Catan, el Monopoly y la colección entera de consolas, este salón friki es el paraíso… ¡y con Zendaya de jugadora 2 ni te cuento! 🎮💋',
+    'Aquí no se salta, aquí se mueve ficha por el tablero con estilo de gran maestro estanquero. ♟️😎',
+    '¡Cuidado con los peones del Barça! En mi tablero mando yo y mis dados están cargados de suerte. 🎲💥',
+    'Si me das a elegir entre completar la colección de consolas o una noche con Angelina… me quedo con las dos cosas. 🕹️🔥',
+    'Modo multijugador local en la cama real: ¡cero lag y 100% diversión! 🎮😘',
   ],
   plaza: [
     '¡Esto sí es vida! Una plaza entera llena de sobres, cero precipicios y bares cerca para el after con Angelina. ✉️🍻',
@@ -89,6 +112,8 @@ const JOKES = {
     'Si me pitas fuera de juego aquí, te enseño lo que es jugar sin reglas cuando apaguemos los focos. 🚩😘',
     'Ni en el Camp Nou hay tanta gente mirando como los focos de este campo… ¡a correr que me esperan! 💡⚽',
     'El único partido que no me pierdo hoy es la triple alineación soñada: Borja, Angelina y Zendaya sin árbitro. ⚽🔥😏',
+    '¡Tres golazos al Barça de Hansi Flick y me llevo a Angelina del brazo mientras el estanco hace caja! ⚽🥅🚬',
+    'Chuto más fuerte que cuando abro una Coca-Cola agitada: ¡prepárate, portería! 🥤⚽🔥',
   ],
   envelope: [
     '¡Otro sobre bien gordo! Con este fajo, la suite nupcial con Angelina y el cartón de Marlboro están pagados. ✉️🚬😏',
@@ -144,6 +169,7 @@ const JOKES = {
     'Misión cumplida, princesa: el resto de la noche no apto para menores ni para el VAR. 🔥🥂',
     '¡Apaguen las velas que Borja viene on fire! Y que nadie mencione a Zendaya hasta que salga el sol… o mejor sí. 😏🔥👑',
     'Colchón real estrenado, Coca-Cola en la mesita y Angelina rendida: solo falta que Zendaya nos aplauda desde el palco. 🛏️💋',
+    'Ni todas mis consolas ni mil juegos de mesa superan esta partida privada en la cama con Angelina. 🎮🛏️🔥',
   ],
   politics: [
     '¿Pero quién ha ganado estas elecciones? ¡Ni con tres Coca-Colas y un Marlboro entiendo este pacto! 🤯🚬',

@@ -655,6 +655,110 @@ function makePortalSwirlTexture() {
   return finalizeTexture(c, { srgb: true, repeat: [1, 1], wrap: THREE.ClampToEdgeWrapping });
 }
 
+function makeStadiumPitchTexture() {
+  const { canvas: c, ctx, size } = makeCanvas(512);
+  const stripes = 10;
+  const stripeH = size / stripes;
+  for (let i = 0; i < stripes; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#15803d' : '#16a34a';
+    ctx.fillRect(0, i * stripeH, size, stripeH + 1);
+  }
+  // White pitch markings
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.92)';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(20, 20, size - 40, size - 40);
+  // Halfway line & center circle
+  ctx.beginPath();
+  ctx.moveTo(20, size / 2);
+  ctx.lineTo(size - 20, size / 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, 56, 0, Math.PI * 2);
+  ctx.stroke();
+  // Penalty boxes
+  ctx.strokeRect(size * 0.28, 20, size * 0.44, 72);
+  ctx.strokeRect(size * 0.28, size - 92, size * 0.44, 72);
+  return finalizeTexture(c, { srgb: true, repeat: [1, 1], wrap: THREE.ClampToEdgeWrapping });
+}
+
+function makeBoardGameTexture() {
+  const { canvas: c, ctx, size } = makeCanvas(512);
+  ctx.fillStyle = '#fef3c7';
+  ctx.fillRect(0, 0, size, size);
+  const tiles = 8;
+  const tw = size / tiles;
+  const palette = ['#ef4444', '#3b82f6', '#22c55e', '#f59e0b', '#a855f7', '#06b6d4'];
+  for (let y = 0; y < tiles; y++) {
+    for (let x = 0; x < tiles; x++) {
+      const isBorder = x === 0 || y === 0 || x === tiles - 1 || y === tiles - 1;
+      ctx.fillStyle = isBorder
+        ? palette[(x + y) % palette.length]
+        : (x + y) % 2 === 0
+          ? '#fde68a'
+          : '#fed7aa';
+      ctx.fillRect(x * tw + 2, y * tw + 2, tw - 4, tw - 4);
+      ctx.strokeStyle = '#92400e';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x * tw + 2, y * tw + 2, tw - 4, tw - 4);
+    }
+  }
+  ctx.strokeStyle = '#78350f';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(5, 5, size - 10, size - 10);
+  return finalizeTexture(c, { srgb: true, repeat: [1, 1], wrap: THREE.ClampToEdgeWrapping });
+}
+
+function makeSoccerBallTexture() {
+  const { canvas: c, ctx, size } = makeCanvas(256);
+  ctx.fillStyle = '#f8fafc';
+  ctx.fillRect(0, 0, size, size);
+  ctx.fillStyle = '#0f172a';
+  const rows = 4;
+  const cols = 6;
+  for (let r = 0; r < rows; r++) {
+    for (let col = 0; col < cols; col++) {
+      if ((r + col) % 2 === 0) {
+        const cx = ((col + 0.5) / cols) * size;
+        const cy = ((r + 0.5) / rows) * size;
+        ctx.beginPath();
+        for (let k = 0; k < 5; k++) {
+          const a = (k / 5) * Math.PI * 2 - Math.PI / 2;
+          const px = cx + Math.cos(a) * 16;
+          const py = cy + Math.sin(a) * 16;
+          if (k === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+  }
+  return finalizeTexture(c, { srgb: true, repeat: [1, 1], wrap: THREE.RepeatWrapping });
+}
+
+function makeEstancoSignTexture() {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 192;
+  const ctx = canvas.getContext('2d');
+  const grad = ctx.createLinearGradient(0, 0, 512, 192);
+  grad.addColorStop(0, '#7f1d1d');
+  grad.addColorStop(1, '#991b1b');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 512, 192);
+  ctx.strokeStyle = '#facc15';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(8, 8, 496, 176);
+  ctx.fillStyle = '#fef08a';
+  ctx.font = 'bold 44px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('🚬 ESTANCO BORJA 🥤', 256, 86);
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 26px system-ui, sans-serif';
+  ctx.fillText('TABACOS · JUEGOS DE MESA · CONSOLAS', 256, 142);
+  return finalizeTexture(canvas, { srgb: true, repeat: [1, 1], wrap: THREE.ClampToEdgeWrapping });
+}
+
 export function getTextureSet(name) {
   if (textureCache.has(name)) return textureCache.get(name);
   let set;
@@ -717,6 +821,18 @@ export function getTexture(name) {
       break;
     case 'portalSwirl':
       tex = makePortalSwirlTexture();
+      break;
+    case 'stadiumPitch':
+      tex = makeStadiumPitchTexture();
+      break;
+    case 'boardGame':
+      tex = makeBoardGameTexture();
+      break;
+    case 'soccerBall':
+      tex = makeSoccerBallTexture();
+      break;
+    case 'estancoSign':
+      tex = makeEstancoSignTexture();
       break;
     default:
       tex = getTextureSet('stone').map;

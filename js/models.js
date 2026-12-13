@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createAnimController, getModel, getPBRSet } from './assets.js?v=14';
-import { getTexture, getTextureSet } from './textures.js?v=12';
+import { getTexture, getTextureSet } from './textures.js?v=16';
 
 const jerseyTextureCache = new Map();
 
@@ -298,7 +298,9 @@ export function createPlatform(pDef, levelId = 1) {
     stone: 'cobble',
     rock: 'rock',
   };
-  const topPBR = !isGoalGold && pbrMapName[topTexName] ? getPBRSet(pbrMapName[topTexName]) : null;
+  const isFootballPitch = levelId === 4 && !isGoalGold && topTexName === 'pitch';
+  const isBoardArena = levelId === 5 && !isGoalGold;
+  const topPBR = !isGoalGold && !isFootballPitch && !isBoardArena && pbrMapName[topTexName] ? getPBRSet(pbrMapName[topTexName]) : null;
   const basePBR = pbrMapName[baseTexName] ? getPBRSet(pbrMapName[baseTexName]) : null;
   const rxTop = Math.max(1, w / 4.2);
   const ryTop = Math.max(1, dLen / 4.2);
@@ -311,24 +313,36 @@ export function createPlatform(pDef, levelId = 1) {
   const radius = Math.min(0.65, Math.min(w, dLen) * 0.16);
   const topGeo = createRoundedBoxGeometry(w + 0.14, deckH, dLen + 0.14, radius, bevel);
 
-  const topMat = topPhoto
+  const topMat = isFootballPitch
     ? new THREE.MeshStandardMaterial({
-        map: topPhoto.map,
-        normalMap: topPhoto.normalMap,
-        normalScale: new THREE.Vector2(0.85, 0.85),
-        roughnessMap: topPhoto.roughnessMap,
-        color: topTexName === 'pitch' ? 0x4ade80 : topTexName === 'grass' ? 0xa3e635 : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.58),
-        roughness: topTexName === 'marble' ? 0.35 : 0.85,
-        metalness: topTexName === 'marble' ? 0.08 : 0.02,
+        map: getTexture('stadiumPitch'),
+        roughness: 0.78,
+        metalness: 0.02,
       })
-    : new THREE.MeshStandardMaterial({
-        map: topSet.map,
-        bumpMap: topSet.bumpMap,
-        bumpScale: topTexName === 'grass' ? 0.08 : 0.045,
-        color: isGoalGold ? 0xfef08a : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.35),
-        roughness: isGoalGold ? 0.22 : topTexName === 'marble' ? 0.28 : 0.72,
-        metalness: isGoalGold ? 0.72 : topTexName === 'marble' ? 0.08 : 0.04,
-      });
+    : isBoardArena
+      ? new THREE.MeshStandardMaterial({
+          map: getTexture('boardGame'),
+          roughness: 0.36,
+          metalness: 0.06,
+        })
+      : topPhoto
+        ? new THREE.MeshStandardMaterial({
+            map: topPhoto.map,
+            normalMap: topPhoto.normalMap,
+            normalScale: new THREE.Vector2(0.85, 0.85),
+            roughnessMap: topPhoto.roughnessMap,
+            color: topTexName === 'pitch' ? 0x4ade80 : topTexName === 'grass' ? 0xa3e635 : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.58),
+            roughness: topTexName === 'marble' ? 0.35 : 0.85,
+            metalness: topTexName === 'marble' ? 0.08 : 0.02,
+          })
+        : new THREE.MeshStandardMaterial({
+            map: topSet.map,
+            bumpMap: topSet.bumpMap,
+            bumpScale: topTexName === 'grass' ? 0.08 : 0.045,
+            color: isGoalGold ? 0xfef08a : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.35),
+            roughness: isGoalGold ? 0.22 : topTexName === 'marble' ? 0.28 : 0.72,
+            metalness: isGoalGold ? 0.72 : topTexName === 'marble' ? 0.08 : 0.04,
+          });
 
   if (topSet.emissiveMap && levelId === 4) {
     topMat.emissive = new THREE.Color(pDef.topColor === 0xf97316 ? 0xf97316 : 0xea580c);
@@ -1002,20 +1016,55 @@ export function createPrincess() {
   return group;
 }
 
+export function createSoccerBall(radius = 0.42) {
+  const group = new THREE.Group();
+  const ball = new THREE.Mesh(
+    new THREE.SphereGeometry(radius, 22, 18),
+    new THREE.MeshStandardMaterial({
+      map: getTexture('soccerBall'),
+      roughness: 0.34,
+      metalness: 0.08,
+    })
+  );
+  ball.castShadow = true;
+  ball.receiveShadow = true;
+  group.add(ball);
+
+  const shadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(radius * 2.5, radius * 2.5),
+    new THREE.MeshBasicMaterial({ map: getTexture('softShadow'), transparent: true, opacity: 0.65, depthWrite: false })
+  );
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = -radius + 0.03;
+  group.add(shadow);
+
+  group.userData = { ball };
+  return group;
+}
+
 export function createEnemy(type = 'fan') {
   const group = new THREE.Group();
   const isBoss = type === 'lluis' || type === 'andres' || type === 'flick';
   const scale = type === 'flick' ? 1.55 : isBoss ? 1.32 : 1.0;
 
-  const modelKey =
-    type === 'flick' ? 'boss_flick' : type === 'monster' ? 'enemy_monster' : 'enemy_fan';
-  const glb = getModel(modelKey);
+  // Sombra de contacto suave bajo todos los enemigos
+  const contactShadow = new THREE.Mesh(
+    new THREE.PlaneGeometry(1.35, 1.35),
+    new THREE.MeshBasicMaterial({ map: getTexture('softShadow'), transparent: true, opacity: 0.62, depthWrite: false })
+  );
+  contactShadow.rotation.x = -Math.PI / 2;
+  contactShadow.position.y = 0.03;
+  group.add(contactShadow);
+
+  // Monstruo esquelético y jefe Hansi Flick usan modelos .glb animados
+  const useGLBMonster = type === 'monster' || type === 'flick';
+  const modelKey = type === 'flick' ? 'boss_flick' : 'enemy_monster';
+  const glb = useGLBMonster ? getModel(modelKey) : null;
 
   if (glb) {
     const model = normalizeGLB(glb.scene, 1.85);
     hideWeapons(model);
-    const tintHex =
-      type === 'lluis' ? 0x4ade80 : type === 'andres' ? 0x60a5fa : type === 'flick' ? 0xc084fc : 0xf472b6;
+    const tintHex = type === 'flick' ? 0xc084fc : 0xf472b6;
     model.traverse((obj) => {
       if (obj.isMesh && obj.material?.color) {
         obj.material.color.lerp(new THREE.Color(tintHex), 0.22);
@@ -1030,8 +1079,8 @@ export function createEnemy(type = 'fan') {
     const ring = new THREE.Mesh(
       new THREE.TorusGeometry(0.56, 0.045, 8, 24),
       new THREE.MeshStandardMaterial({
-        color: type === 'lluis' ? 0x22c55e : type === 'flick' ? 0xa855f7 : 0x004d98,
-        emissive: type === 'lluis' ? 0x15803d : type === 'flick' ? 0x7e22ce : 0xa50044,
+        color: type === 'flick' ? 0xa855f7 : 0x004d98,
+        emissive: type === 'flick' ? 0x7e22ce : 0xa50044,
         emissiveIntensity: 0.75,
       })
     );
@@ -1039,38 +1088,7 @@ export function createEnemy(type = 'fan') {
     ring.position.y = 0.05;
     group.add(ring);
 
-    if (type === 'lluis') {
-      const club = new THREE.Group();
-      const shaft = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.026, 0.026, 1.2, 10),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.16 })
-      );
-      shaft.position.y = 0.5;
-      const head = new THREE.Mesh(
-        createRoundedBoxGeometry(0.16, 0.1, 0.26, 0.03, 0.02),
-        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.2 })
-      );
-      head.position.set(0, -0.1, 0.1);
-      club.add(shaft, head);
-      const handR = model.getObjectByName('handslot.r') || model.getObjectByName('hand.r');
-      if (handR) {
-        const inv = 1 / (model.scale.x || 1);
-        club.scale.setScalar(inv);
-        club.position.set(0, 0.04 * inv, 0.06 * inv);
-        club.rotation.x = 0.65;
-        handR.add(club);
-      } else {
-        club.position.set(0.5, 0.4, 0.2);
-        group.add(club);
-      }
-      const tag = createNameTag('⛳ Lluis (BOX)', 'rgba(21, 128, 61, 0.94)', '#fde047');
-      tag.position.y = 2.3;
-      group.add(tag);
-    } else if (type === 'andres') {
-      const tag = createNameTag('😈 Andrés', 'rgba(0, 77, 152, 0.92)', '#fde047');
-      tag.position.y = 2.3;
-      group.add(tag);
-    } else if (type === 'flick') {
+    if (type === 'flick') {
       const tag = createNameTag('💀 Hansi Flick', 'rgba(127, 29, 29, 0.95)', '#fef08a');
       tag.position.y = 2.45;
       group.add(tag);
@@ -1274,8 +1292,20 @@ export function createEnemy(type = 'fan') {
     group.add(tag);
   }
 
+  // Balón de fútbol rodando a los pies de los futbolistas del Barça
+  let dribbleBall = null;
+  if (!isMonster && type !== 'lluis') {
+    dribbleBall = new THREE.Mesh(
+      new THREE.SphereGeometry(0.22, 14, 12),
+      new THREE.MeshStandardMaterial({ map: getTexture('soccerBall'), roughness: 0.35 })
+    );
+    dribbleBall.position.set(0.18, 0.22, 0.48);
+    dribbleBall.castShadow = true;
+    group.add(dribbleBall);
+  }
+
   group.scale.setScalar(scale);
-  group.userData = { leftLeg, rightLeg, leftArm, rightArm, baseScale: scale };
+  group.userData = { leftLeg, rightLeg, leftArm, rightArm, dribbleBall, baseScale: scale };
   return group;
 }
 
@@ -1472,6 +1502,10 @@ export function createPortal() {
   );
   inner.position.y = 1.68;
   group.add(inner);
+
+  const portalGlow = new THREE.PointLight(0x38bdf8, 2.2, 10);
+  portalGlow.position.set(0, 1.8, 0.5);
+  group.add(portalGlow);
 
   group.userData = { torus, inner };
   return group;
@@ -1779,6 +1813,95 @@ export function createDecoration(type = 'tree') {
   } else if (type === 'banner_blue') {
     const glb = getModel('banner_blue');
     if (glb) group.add(normalizeGLB(glb.scene, 2.8));
+  } else if (type === 'estanco_sign') {
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.25 });
+    const leftPole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.1, 3.2, 10), poleMat);
+    leftPole.position.set(-2.1, 1.6, 0);
+    const rightPole = leftPole.clone();
+    rightPole.position.x = 2.1;
+    const frame = new THREE.Mesh(
+      createRoundedBoxGeometry(4.6, 1.65, 0.24, 0.14, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.78, roughness: 0.22 })
+    );
+    frame.position.y = 2.85;
+    frame.castShadow = true;
+    const face = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.35, 1.42),
+      new THREE.MeshStandardMaterial({
+        map: getTexture('estancoSign'),
+        emissive: 0xffffff,
+        emissiveMap: getTexture('estancoSign'),
+        emissiveIntensity: 0.45,
+        roughness: 0.3,
+      })
+    );
+    face.position.set(0, 2.85, 0.13);
+    const faceBack = face.clone();
+    faceBack.rotation.y = Math.PI;
+    faceBack.position.z = -0.13;
+    const warmLight = new THREE.PointLight(0xfbbf24, 2.0, 12);
+    warmLight.position.set(0, 2.8, 1.2);
+    group.add(leftPole, rightPole, frame, face, faceBack, warmLight);
+  } else if (type === 'dice') {
+    const die = new THREE.Mesh(
+      createRoundedBoxGeometry(1.15, 1.15, 1.15, 0.22, 0.06),
+      new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.22, metalness: 0.05 })
+    );
+    die.position.y = 0.58;
+    die.castShadow = true;
+    const pipMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.3 });
+    const pipGeo = new THREE.SphereGeometry(0.09, 10, 8);
+    // Top face (5 pips) & Front face (3 pips)
+    for (const [px, pz] of [[-0.28, -0.28], [0.28, -0.28], [0, 0], [-0.28, 0.28], [0.28, 0.28]]) {
+      const p = new THREE.Mesh(pipGeo, pipMat);
+      p.position.set(px, 1.15, pz);
+      p.scale.y = 0.35;
+      group.add(p);
+    }
+    for (const [px, py] of [[-0.26, 0.84], [0, 0.58], [0.26, 0.32]]) {
+      const p = new THREE.Mesh(pipGeo, pipMat);
+      p.position.set(px, py, 0.57);
+      p.scale.z = 0.35;
+      group.add(p);
+    }
+    group.add(die);
+  } else if (type === 'console') {
+    const stand = new THREE.Mesh(
+      createRoundedBoxGeometry(1.8, 0.85, 1.1, 0.12, 0.04),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.35 })
+    );
+    stand.position.y = 0.42;
+    stand.castShadow = true;
+    const tv = new THREE.Mesh(
+      createRoundedBoxGeometry(1.65, 1.0, 0.1, 0.08, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.2 })
+    );
+    tv.position.set(0, 1.4, -0.25);
+    const screen = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.48, 0.84),
+      new THREE.MeshBasicMaterial({ color: 0x38bdf8 })
+    );
+    screen.position.set(0, 1.4, -0.19);
+    const psTower = new THREE.Mesh(
+      createRoundedBoxGeometry(0.24, 0.68, 0.42, 0.06, 0.02),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.22 })
+    );
+    psTower.position.set(-0.55, 1.18, 0.15);
+    const switchRed = new THREE.Mesh(
+      createRoundedBoxGeometry(0.42, 0.24, 0.08, 0.03, 0.01),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0x991b1b, emissiveIntensity: 0.35 })
+    );
+    switchRed.position.set(0.45, 0.97, 0.22);
+    group.add(stand, tv, screen, psTower, switchRed);
+  } else if (type === 'meeple') {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.32, metalness: 0.1 });
+    const body = new THREE.Mesh(new THREE.ConeGeometry(0.45, 1.1, 14), mat);
+    body.position.y = 0.55;
+    body.castShadow = true;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.28, 14, 12), mat);
+    head.position.y = 1.25;
+    head.castShadow = true;
+    group.add(body, head);
   }
   return group;
 }

@@ -6,8 +6,8 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { getHDRI, preloadAssets } from './assets.js?v=14';
 import { sound } from './audio.js?v=11';
 import { Controls } from './controls.js?v=11';
-import { getJoke } from './jokes.js?v=15';
-import { LEVELS } from './levels.js?v=14';
+import { getJoke } from './jokes.js?v=16';
+import { LEVELS } from './levels.js?v=16';
 import {
   createAmbientDust,
   createBouncePad,
@@ -23,15 +23,16 @@ import {
   createPortal,
   createPrincess,
   createRoyalBed,
+  createSoccerBall,
   setHeroTheme,
-} from './models.js?v=14';
+} from './models.js?v=16';
 import {
   createEnvironmentMap,
   createSkyDecor,
   createSkyDome,
   getTexture,
   getTextureSet,
-} from './textures.js?v=12';
+} from './textures.js?v=16';
 
 // Referencias DOM
 const canvas = document.getElementById('game-canvas');
@@ -132,6 +133,7 @@ const state = {
   maxLives: 5,
   envelopes: 0,
   levelEnvelopes: 0,
+  goalsScored: 0,
   totalEnvelopes: 0,
   levelTime: 0,
   timeRemaining: null,
@@ -167,6 +169,7 @@ let shadowDisc = null;
 let princessMesh = null;
 let royalBedMesh = null;
 let portalMesh = null;
+let soccerBall = null;
 let platforms = [];
 let bouncePads = [];
 let checkpoints = [];
@@ -202,6 +205,8 @@ function updateHUD() {
     hudLevel.textContent = 'Nivel';
   } else if (lvl.mode === 'collect') {
     hudLevel.textContent = `${lvl.name} · ✉️ ${state.levelEnvelopes}/${lvl.collectTarget}`;
+  } else if (lvl.mode === 'football') {
+    hudLevel.textContent = `${lvl.name} · ⚽ ${state.goalsScored}/${lvl.goalTarget}`;
   } else if (lvl.mode === 'race' && state.timeRemaining !== null) {
     hudLevel.textContent = `${lvl.name} · ⏱️ ${Math.max(0, Math.ceil(state.timeRemaining))}s`;
   } else {
@@ -275,6 +280,7 @@ function clearLevel() {
   princessMesh = null;
   royalBedMesh = null;
   portalMesh = null;
+  soccerBall = null;
 }
 
 function loadLevel(index) {
@@ -282,18 +288,19 @@ function loadLevel(index) {
   state.levelIndex = index;
   state.levelTime = 0;
   state.levelEnvelopes = 0;
+  state.goalsScored = 0;
   state.cameraYaw = 0;
 
   const lvl = LEVELS[index];
   state.timeRemaining = lvl.mode === 'race' ? (lvl.timeLimit || 45) : null;
-  state.portalUnlocked = lvl.mode !== 'collect';
-  const hdriKey = lvl.id <= 3 ? 'day' : lvl.id <= 6 ? 'sunset' : 'night';
+  state.portalUnlocked = lvl.mode !== 'collect' && lvl.mode !== 'football';
+  const hdriKey = lvl.id === 1 || lvl.id === 3 || lvl.id === 5 ? 'day' : lvl.id === 4 || lvl.id === 8 ? 'night' : 'sunset';
   const hdri = getHDRI(hdriKey);
   if (hdri) {
     scene.background = hdri;
     scene.environment = hdri;
     scene.backgroundBlurriness = 0.025;
-    scene.environmentIntensity = lvl.id <= 3 ? 1.0 : lvl.id <= 6 ? 0.92 : 0.72;
+    scene.environmentIntensity = hdriKey === 'day' ? 1.0 : hdriKey === 'sunset' ? 0.92 : 0.78;
   } else {
     scene.background = new THREE.Color(lvl.skyColor);
   }
@@ -314,7 +321,7 @@ function loadLevel(index) {
   worldGroup.add(ambientDust);
 
   // Ajustar luz de recorte según el ambiente del nivel
-  rimLight.color.setHex(lvl.id === 5 ? 0xfb923c : lvl.id === 4 || lvl.id === 6 ? 0xfde68a : lvl.id === 8 ? 0xa5b4fc : 0xbae6fd);
+  rimLight.color.setHex(lvl.id === 6 ? 0xfb923c : lvl.id === 2 || lvl.id === 7 ? 0xfde68a : lvl.id === 4 || lvl.id === 8 ? 0xa5b4fc : 0xbae6fd);
 
   // Plano de lava animado si aplica
   if (lvl.hazardPlaneY !== null && lvl.hazardPlaneY !== undefined) {
@@ -471,6 +478,20 @@ function loadLevel(index) {
     princessMesh = createPrincess();
     princessMesh.position.set(...lvl.goal.pos);
     worldGroup.add(princessMesh);
+  }
+
+  // Balón jugable en el nivel de Fútbol 3D
+  if (lvl.mode === 'football' && lvl.ballSpawn) {
+    const ballMesh = createSoccerBall(0.46);
+    ballMesh.position.set(...lvl.ballSpawn);
+    worldGroup.add(ballMesh);
+    soccerBall = {
+      mesh: ballMesh,
+      pos: new THREE.Vector3(...lvl.ballSpawn),
+      spawn: new THREE.Vector3(...lvl.ballSpawn),
+      vel: new THREE.Vector3(),
+      radius: 0.46,
+    };
   }
 
   // Borja + sombra proyectada
@@ -1056,13 +1077,16 @@ function updateWorldItems(dt, time) {
     en.mesh.rotation.y = en.axis === 'x' ? (en.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : en.dir > 0 ? 0 : Math.PI;
     en.mesh.visible = en.hurtTimer <= 0 || Math.floor(en.hurtTimer * 18) % 2 === 0;
 
-    // Animación de marcha
+    // Animación de marcha y balón en los pies
     if (en.mesh.userData.anim) {
       en.mesh.userData.anim.update(dt);
     }
     const walk = Math.sin(time * en.speed * 3) * 0.45;
     en.mesh.userData.leftLeg.rotation.x = walk;
     en.mesh.userData.rightLeg.rotation.x = -walk;
+    if (en.mesh.userData.dribbleBall) {
+      en.mesh.userData.dribbleBall.rotation.x += dt * en.speed * 3.5;
+    }
 
     const dx = player.pos.x - en.pos.x;
     const dz = player.pos.z - en.pos.z;
@@ -1111,8 +1135,92 @@ function updateWorldItems(dt, time) {
     }
   }
 
-  // Meta del nivel
+  // Físicas del balón en modo Fútbol 3D
   const lvl = LEVELS[state.levelIndex];
+  if (soccerBall && lvl.mode === 'football' && !state.portalUnlocked) {
+    const dx = soccerBall.pos.x - player.pos.x;
+    const dz = soccerBall.pos.z - player.pos.z;
+    const dist = Math.hypot(dx, dz);
+    if (dist < 1.15 && Math.abs(player.pos.y - soccerBall.pos.y) < 1.2) {
+      const dir = new THREE.Vector3(dx, 0, dz);
+      if (dir.lengthSq() < 0.0001) dir.set(Math.sin(player.facing), 0, Math.cos(player.facing));
+      dir.normalize();
+      const kickPower = player.dashTimer > 0 ? 18.5 : 10.5;
+      soccerBall.vel.x = dir.x * kickPower + player.vel.x * 0.45;
+      soccerBall.vel.z = dir.z * kickPower + player.vel.z * 0.45;
+      sound.playBounce();
+      spawnParticles(soccerBall.pos, 0xffffff, 6, 2.5);
+    }
+
+    // Defensas desvían el balón si choca con ellos
+    for (const en of enemies) {
+      if (!en.alive) continue;
+      const ex = soccerBall.pos.x - en.pos.x;
+      const ez = soccerBall.pos.z - en.pos.z;
+      if (Math.hypot(ex, ez) < 1.0) {
+        const deflect = new THREE.Vector3(ex, 0, ez).normalize();
+        soccerBall.vel.x = deflect.x * 8.5;
+        soccerBall.vel.z = deflect.z * 8.5;
+      }
+    }
+
+    soccerBall.pos.x += soccerBall.vel.x * dt;
+    soccerBall.pos.z += soccerBall.vel.z * dt;
+    const drag = Math.exp(-2.3 * dt);
+    soccerBall.vel.multiplyScalar(drag);
+
+    // Rebotes en las bandas laterales y portería sur
+    if (lvl.arenaBounds) {
+      if (soccerBall.pos.x < lvl.arenaBounds.minX + 0.5) {
+        soccerBall.pos.x = lvl.arenaBounds.minX + 0.5;
+        soccerBall.vel.x = Math.abs(soccerBall.vel.x) * 0.8;
+      } else if (soccerBall.pos.x > lvl.arenaBounds.maxX - 0.5) {
+        soccerBall.pos.x = lvl.arenaBounds.maxX - 0.5;
+        soccerBall.vel.x = -Math.abs(soccerBall.vel.x) * 0.8;
+      }
+      if (soccerBall.pos.z > lvl.arenaBounds.maxZ - 0.5) {
+        soccerBall.pos.z = lvl.arenaBounds.maxZ - 0.5;
+        soccerBall.vel.z = -Math.abs(soccerBall.vel.z) * 0.8;
+      }
+    }
+
+    // Detección de GOL en portería norte (z <= -13.6 y |x| <= 3.1)
+    if (soccerBall.pos.z <= -13.6) {
+      if (Math.abs(soccerBall.pos.x) <= 3.1) {
+        state.goalsScored += 1;
+        sound.playLevelClear();
+        spawnParticles(soccerBall.pos, 0xfacc15, 24, 6);
+        spawnParticles(soccerBall.pos, 0x22c55e, 18, 5);
+        soccerBall.pos.copy(soccerBall.spawn);
+        soccerBall.vel.set(0, 0, 0);
+
+        if (state.goalsScored >= lvl.goalTarget) {
+          state.portalUnlocked = true;
+          if (portalMesh) {
+            portalMesh.visible = true;
+            spawnParticles(portalMesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 26, 6);
+          }
+          sound.playCheckpoint();
+          showToast('🏆 ¡HAT-TRICK! ¡Portal desbloqueado en el centro del campo!', 3.6);
+          showBorjaJoke('stadium', 4.8);
+        } else {
+          showToast(`⚽ ¡GOLAZO DE BORJA! (${state.goalsScored}/${lvl.goalTarget})`, 2.6);
+        }
+        updateHUD();
+      } else {
+        soccerBall.pos.z = -13.6;
+        soccerBall.vel.z = Math.abs(soccerBall.vel.z) * 0.8;
+      }
+    }
+
+    soccerBall.mesh.position.copy(soccerBall.pos);
+    if (soccerBall.mesh.userData?.ball) {
+      soccerBall.mesh.userData.ball.rotation.x += soccerBall.vel.z * dt * 2.1;
+      soccerBall.mesh.userData.ball.rotation.z -= soccerBall.vel.x * dt * 2.1;
+    }
+  }
+
+  // Meta del nivel
   if (portalMesh && state.portalUnlocked) {
     portalMesh.userData.torus.rotation.z += dt * 1.4;
     if (portalMesh.userData.inner) portalMesh.userData.inner.rotation.z -= dt * 2.1;
