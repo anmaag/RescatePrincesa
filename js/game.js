@@ -7,7 +7,7 @@ import { getHDRI, preloadAssets } from './assets.js?v=14';
 import { sound } from './audio.js?v=11';
 import { Controls } from './controls.js?v=17';
 import { getJoke } from './jokes.js?v=17';
-import { LEVELS } from './levels.js?v=17';
+import { LEVELS } from './levels.js?v=19';
 import {
   DECOR_COLLIDERS,
   createAmbientDust,
@@ -27,7 +27,7 @@ import {
   createRoyalBed,
   createSoccerBall,
   setHeroTheme,
-} from './models.js?v=18';
+} from './models.js?v=19';
 import {
   createEnvironmentMap,
   createSkyDecor,
@@ -457,11 +457,24 @@ function loadLevel(index) {
     const mesh = createEnemy(enDef.type);
     mesh.position.set(...enDef.pos);
     worldGroup.add(mesh);
+
+    let chargeMesh = null;
+    if (enDef.shoots) {
+      chargeMesh = new THREE.Mesh(
+        new THREE.SphereGeometry(0.28, 10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xfef08a })
+      );
+      chargeMesh.position.set(0, 2.35, 0);
+      chargeMesh.visible = false;
+      mesh.add(chargeMesh);
+    }
+
     enemies.push({
       mesh,
+      chargeMesh,
       type: enDef.type,
       name: enDef.name || null,
-      isBoss: enDef.type === 'lluis' || enDef.type === 'andres' || enDef.type === 'flick',
+      isBoss: enDef.type === 'lluis' || enDef.type === 'andres' || enDef.type === 'flick' || enDef.type === 'captain',
       basePos: new THREE.Vector3(...enDef.pos),
       pos: new THREE.Vector3(...enDef.pos),
       axis: enDef.axis || 'x',
@@ -473,7 +486,8 @@ function loadLevel(index) {
       alive: true,
       hurtTimer: 0,
       shoots: Boolean(enDef.shoots),
-      shootTimer: 1.2 + Math.random() * 1.4,
+      shootTimer: 1.5 + Math.random() * 1.2,
+      chargeTimer: 0,
       radius: enDef.type === 'flick' ? 0.95 : enDef.type === 'lluis' || enDef.type === 'andres' || enDef.type === 'captain' ? 0.8 : 0.62,
       height: enDef.type === 'flick' ? 2.4 : enDef.type === 'lluis' || enDef.type === 'andres' || enDef.type === 'captain' ? 2.0 : 1.55,
     });
@@ -1168,49 +1182,76 @@ function updateWorldItems(dt, time) {
   }
 
   // Enemigos y jefes con camiseta del Barça
+  const isVisibleOnScreen = (worldPos) => {
+    const p = worldPos.clone().project(camera);
+    return Math.abs(p.x) < 0.82 && Math.abs(p.y) < 0.85 && p.z > -1 && p.z < 1;
+  };
+
   for (const en of enemies) {
     if (!en.alive) continue;
     if (en.hurtTimer > 0) en.hurtTimer -= dt;
 
-    en.pos[en.axis] += en.dir * en.speed * dt;
-    const offset = en.pos[en.axis] - en.basePos[en.axis];
-    if (Math.abs(offset) >= en.range) {
-      en.dir *= -1;
-      en.pos[en.axis] = en.basePos[en.axis] + Math.sign(offset) * en.range;
+    if (en.chargeTimer <= 0) {
+      en.pos[en.axis] += en.dir * en.speed * dt;
+      const offset = en.pos[en.axis] - en.basePos[en.axis];
+      if (Math.abs(offset) >= en.range) {
+        en.dir *= -1;
+        en.pos[en.axis] = en.basePos[en.axis] + Math.sign(offset) * en.range;
+      }
+      en.mesh.rotation.y = en.axis === 'x' ? (en.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : en.dir > 0 ? 0 : Math.PI;
+    } else {
+      en.mesh.rotation.y = Math.atan2(player.pos.x - en.pos.x, player.pos.z - en.pos.z);
     }
 
     en.mesh.position.copy(en.pos);
-    en.mesh.rotation.y = en.axis === 'x' ? (en.dir > 0 ? Math.PI / 2 : -Math.PI / 2) : en.dir > 0 ? 0 : Math.PI;
     en.mesh.visible = en.hurtTimer <= 0 || Math.floor(en.hurtTimer * 18) % 2 === 0;
 
     // Animación de marcha y balón en los pies
     if (en.mesh.userData.anim) {
       en.mesh.userData.anim.update(dt);
     }
-    const walk = Math.sin(time * en.speed * 3) * 0.45;
+    const walk = en.chargeTimer > 0 ? 0 : Math.sin(time * en.speed * 3) * 0.45;
     en.mesh.userData.leftLeg.rotation.x = walk;
     en.mesh.userData.rightLeg.rotation.x = -walk;
     if (en.mesh.userData.dribbleBall) {
       en.mesh.userData.dribbleBall.rotation.x += dt * en.speed * 3.5;
     }
 
-    // Disparos de enemigos en modo Metal Slug (solo cuando están en pantalla y bloqueados por coberturas)
-    if (en.shoots && en.pos.x > player.pos.x - 1.5 && en.pos.x < player.pos.x + 11.5) {
-      en.shootTimer -= dt;
-      if (en.shootTimer <= 0) {
-        en.shootTimer = en.type === 'captain' ? 1.9 : 2.9 + Math.random() * 1.1;
-        const dir = new THREE.Vector3(player.pos.x - en.pos.x, 0, player.pos.z - en.pos.z);
-        if (dir.lengthSq() > 0.01) dir.normalize();
-        const eShot = createProjectile(true);
-        eShot.position.set(en.pos.x + dir.x * 0.65, en.pos.y + 0.95, en.pos.z + dir.z * 0.65);
-        scene.add(eShot);
-        projectiles.push({
-          mesh: eShot,
-          pos: eShot.position.clone(),
-          vel: dir.multiplyScalar(en.type === 'captain' ? 8.0 : 6.2),
-          isEnemy: true,
-          life: 2.2,
-        });
+    // Disparos de enemigos solo cuando están visibles en pantalla y con aviso previo de 0.75s
+    if (en.shoots) {
+      if (en.chargeTimer > 0) {
+        en.chargeTimer -= dt;
+        if (en.chargeMesh) {
+          en.chargeMesh.visible = true;
+          const pulse = 0.85 + Math.sin(time * 28) * 0.35;
+          en.chargeMesh.scale.setScalar(pulse);
+          en.chargeMesh.material.color.setHex(en.chargeTimer < 0.28 ? 0xef4444 : 0xfef08a);
+        }
+        if (en.chargeTimer <= 0) {
+          if (en.chargeMesh) en.chargeMesh.visible = false;
+          en.shootTimer = en.type === 'captain' ? 2.4 : 3.4 + Math.random() * 1.2;
+          const dir = new THREE.Vector3(player.pos.x - en.pos.x, 0, player.pos.z - en.pos.z);
+          if (dir.lengthSq() > 0.01) dir.normalize();
+          const eShot = createProjectile(true);
+          eShot.position.set(en.pos.x + dir.x * 0.75, en.pos.y + 1.05, en.pos.z + dir.z * 0.75);
+          const shotVel = dir.multiplyScalar(en.type === 'captain' ? 6.5 : 5.2);
+          eShot.lookAt(eShot.position.clone().add(shotVel));
+          scene.add(eShot);
+          spawnParticles(eShot.position, 0xfef08a, 8, 3);
+          projectiles.push({
+            mesh: eShot,
+            pos: eShot.position.clone(),
+            vel: shotVel,
+            isEnemy: true,
+            life: 2.8,
+            trailTimer: 0,
+          });
+        }
+      } else if (isVisibleOnScreen(en.pos)) {
+        en.shootTimer -= dt;
+        if (en.shootTimer <= 0) {
+          en.chargeTimer = 0.75;
+        }
       }
     }
 
@@ -1352,6 +1393,13 @@ function updateWorldItems(dt, time) {
     pr.life -= dt;
     pr.pos.addScaledVector(pr.vel, dt);
     pr.mesh.position.copy(pr.pos);
+    if (pr.isEnemy) {
+      pr.trailTimer = (pr.trailTimer || 0) + dt;
+      if (pr.trailTimer >= 0.08) {
+        pr.trailTimer = 0;
+        spawnParticles(pr.pos, 0xfb923c, 1, 0.8);
+      }
+    }
 
     let hitSomething = pr.life <= 0;
 

@@ -1060,23 +1060,29 @@ export const DECOR_COLLIDERS = {
 export function createProjectile(isEnemy = false) {
   const group = new THREE.Group();
   const mat = new THREE.MeshStandardMaterial({
-    color: isEnemy ? 0xef4444 : 0xfacc15,
-    emissive: isEnemy ? 0xdc2626 : 0xf97316,
-    emissiveIntensity: 2.0,
+    color: isEnemy ? 0xff4500 : 0xfacc15,
+    emissive: isEnemy ? 0xef4444 : 0xf97316,
+    emissiveIntensity: 2.2,
     roughness: 0.15,
   });
   const core = new THREE.Mesh(
-    new THREE.SphereGeometry(isEnemy ? 0.34 : 0.2, 12, 10),
+    new THREE.SphereGeometry(isEnemy ? 0.38 : 0.2, 12, 10),
     mat
   );
   if (!isEnemy) {
     core.scale.set(1.5, 0.85, 0.85);
   } else {
     const halo = new THREE.Mesh(
-      new THREE.TorusGeometry(0.42, 0.055, 8, 18),
+      new THREE.TorusGeometry(0.46, 0.065, 8, 18),
       new THREE.MeshBasicMaterial({ color: 0xfef08a })
     );
-    group.add(halo);
+    const tail = new THREE.Mesh(
+      new THREE.ConeGeometry(0.28, 1.15, 10),
+      new THREE.MeshBasicMaterial({ color: 0xfb923c, transparent: true, opacity: 0.85 })
+    );
+    tail.rotation.x = -Math.PI / 2;
+    tail.position.z = -0.62;
+    group.add(halo, tail);
   }
   group.add(core);
   return group;
