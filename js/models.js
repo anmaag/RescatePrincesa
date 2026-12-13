@@ -1,8 +1,19 @@
 import * as THREE from 'three';
-import { createAnimController, getModel, getPBRSet } from './assets.js?v=13';
+import { createAnimController, getModel, getPBRSet } from './assets.js?v=14';
 import { getTexture, getTextureSet } from './textures.js?v=12';
 
 const jerseyTextureCache = new Map();
+
+const HIDDEN_WEAPON_RE = /(knife|crossbow|quiver|axe|sword|mug|spellbook|staff|wand|shield|dagger|bow)/i;
+function hideWeapons(root) {
+  root.traverse((obj) => {
+    if (obj.name && HIDDEN_WEAPON_RE.test(obj.name) && (obj.isMesh || obj.isGroup || obj.isObject3D)) {
+      if (!/(head|hand|arm|leg|body|torso|chest|spine|hips|foot)/i.test(obj.name)) {
+        obj.visible = false;
+      }
+    }
+  });
+}
 
 function normalizeGLB(root, targetHeight = 1.85) {
   root.updateMatrixWorld(true);
@@ -384,15 +395,32 @@ export function createPlatform(pDef, levelId = 1) {
     upperBody.receiveShadow = true;
     group.add(upperBody);
 
-    // Sculpted floating island tapering crag underneath
+    // Sculpted floating island craggy rock cluster underneath (more natural than a single smooth cone)
     const cragRadius = Math.min(w, dLen) * 0.44;
-    const cragDepth = Math.min(4.2, Math.max(1.8, Math.min(w, dLen) * 0.48));
-    const crag = new THREE.Mesh(new THREE.ConeGeometry(cragRadius, cragDepth, 9), bodyMat);
-    crag.rotation.x = Math.PI;
-    crag.scale.set(w / Math.min(w, dLen) * 0.82, 1, dLen / Math.min(w, dLen) * 0.82);
-    crag.position.y = -h / 2 - cragDepth * 0.46;
-    crag.receiveShadow = true;
-    group.add(crag);
+    const cragDepth = Math.min(4.4, Math.max(1.8, Math.min(w, dLen) * 0.48));
+    const mainCrag = new THREE.Mesh(new THREE.DodecahedronGeometry(cragRadius * 0.88, 0), bodyMat);
+    mainCrag.scale.set(
+      (w / Math.min(w, dLen)) * 0.92,
+      cragDepth / (cragRadius * 1.45),
+      (dLen / Math.min(w, dLen)) * 0.92
+    );
+    mainCrag.rotation.set(0.25, 0.4, 0.15);
+    mainCrag.position.y = -h / 2 - cragDepth * 0.34;
+    mainCrag.receiveShadow = true;
+    group.add(mainCrag);
+
+    // Secondary surrounding rock outcrops for silhouette depth
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.5;
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(cragRadius * (0.34 + (i % 2) * 0.08), 0), bodyMat);
+      rock.position.set(
+        Math.cos(a) * w * 0.24,
+        -h / 2 - cragDepth * (0.28 + (i % 2) * 0.16),
+        Math.sin(a) * dLen * 0.24
+      );
+      rock.rotation.set(i * 0.7, i * 1.1, 0.3);
+      group.add(rock);
+    }
   }
 
   // Lush grass tufts & pebbles on Level 2 meadow islands
@@ -422,6 +450,7 @@ export function createHero() {
   if (glb) {
     const body = new THREE.Group();
     const model = normalizeGLB(glb.scene, 1.9);
+    hideWeapons(model);
     body.add(model);
     group.add(body);
 
@@ -435,42 +464,101 @@ export function createHero() {
       }
     });
 
-    // Capa sutil con color político de Borja
+    // Compensate local scale for bone-attached props
+    const modelScale = model.scale.x || 1;
+    const inv = 1 / modelScale;
+
+    // Capa sutil con color político anclada al hueso del pecho
     const capeMat = new THREE.MeshStandardMaterial({
       color: 0xe2e8f0,
-      roughness: 0.6,
+      roughness: 0.62,
       side: THREE.DoubleSide,
+      bumpMap: getTexture('fabricBump'),
+      bumpScale: 0.02,
     });
-    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.78, 4, 6), capeMat);
-    cape.position.set(0, 1.05, -0.34);
-    cape.rotation.x = 0.22;
+    const capeGeo = new THREE.PlaneGeometry(0.56, 0.78, 4, 6);
+    const cPos = capeGeo.attributes.position;
+    for (let i = 0; i < cPos.count; i++) {
+      const y = cPos.getY(i);
+      const t = (0.39 - y) / 0.78;
+      cPos.setZ(i, -Math.pow(t, 1.5) * 0.16);
+    }
+    capeGeo.translate(0, -0.39, 0);
+    capeGeo.computeVertexNormals();
+    const cape = new THREE.Mesh(capeGeo, capeMat);
     cape.castShadow = true;
-    body.add(cape);
+    const chestBone = model.getObjectByName('chest');
+    if (chestBone) {
+      cape.scale.setScalar(inv);
+      cape.position.set(0, 0.34 * inv, -0.22 * inv);
+      cape.rotation.x = 0.22;
+      chestBone.add(cape);
+    } else {
+      cape.position.set(0, 1.25, -0.3);
+      cape.rotation.x = 0.22;
+      body.add(cape);
+    }
 
-    // Lata de Coca-Cola brillante y Marlboro flotando junto a Borja
+    // Lata de Coca-Cola realista anclada a la mano izquierda (handslot.l)
+    const colaGroup = new THREE.Group();
     const colaCan = new THREE.Mesh(
-      createCanProfileGeometry(0.085, 0.26),
-      new THREE.MeshStandardMaterial({ map: getTexture('colaCan'), metalness: 0.62, roughness: 0.2 })
+      createCanProfileGeometry(0.088, 0.27),
+      new THREE.MeshStandardMaterial({ map: getTexture('colaCan'), metalness: 0.72, roughness: 0.18 })
     );
-    colaCan.position.set(-0.48, 0.92, 0.22);
-    colaCan.rotation.z = 0.18;
-    body.add(colaCan);
+    const colaRim = new THREE.Mesh(
+      new THREE.TorusGeometry(0.075, 0.01, 6, 14),
+      new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.92, roughness: 0.15 })
+    );
+    colaRim.rotation.x = Math.PI / 2;
+    colaRim.position.y = 0.13;
+    colaGroup.add(colaCan, colaRim);
 
+    const handL = model.getObjectByName('handslot.l') || model.getObjectByName('hand.l');
+    if (handL) {
+      colaGroup.scale.setScalar(inv);
+      colaGroup.position.set(0, 0.06 * inv, 0.02 * inv);
+      colaGroup.rotation.set(0.35, 0, -0.15);
+      handL.add(colaGroup);
+    } else {
+      colaGroup.position.set(-0.36, 0.9, 0.18);
+      body.add(colaGroup);
+    }
+
+    // Cigarrillo Marlboro realista anclado al hueso de la cabeza (comisura de la boca)
     const cig = new THREE.Group();
     const cigPaper = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8),
+      new THREE.CylinderGeometry(0.018, 0.018, 0.14, 10),
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
     );
-    cigPaper.position.y = 0.08;
-    const ember = new THREE.Mesh(
-      new THREE.SphereGeometry(0.024, 8, 8),
-      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.8 })
+    cigPaper.position.y = 0.09;
+    const cigFilter = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.019, 0.019, 0.055, 10),
+      new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.72 })
     );
-    ember.position.y = 0.17;
-    cig.add(cigPaper, ember);
-    cig.rotation.x = Math.PI / 2;
-    cig.position.set(0.12, 1.38, 0.34);
-    body.add(cig);
+    cigFilter.position.y = 0.0;
+    const cigAsh = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.017, 0.018, 0.022, 8),
+      new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.95 })
+    );
+    cigAsh.position.y = 0.168;
+    const ember = new THREE.Mesh(
+      new THREE.SphereGeometry(0.022, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 2.0 })
+    );
+    ember.position.y = 0.182;
+    cig.add(cigFilter, cigPaper, cigAsh, ember);
+
+    const headBone = model.getObjectByName('head');
+    if (headBone) {
+      cig.scale.setScalar(inv);
+      cig.position.set(0.09 * inv, 0.22 * inv, 0.34 * inv);
+      cig.rotation.set(Math.PI / 2 + 0.08, 0, -0.2);
+      headBone.add(cig);
+    } else {
+      cig.rotation.x = Math.PI / 2;
+      cig.position.set(0.11, 1.38, 0.34);
+      body.add(cig);
+    }
 
     const dummyPivot = { rotation: { x: 0, y: 0, z: 0 } };
     group.userData = {
@@ -478,6 +566,7 @@ export function createHero() {
       anim,
       isGLB: true,
       tintMats,
+      ember,
       leftLeg: dummyPivot,
       rightLeg: dummyPivot,
       leftArm: dummyPivot,
@@ -743,6 +832,7 @@ export function createPrincess() {
   const glb = getModel('princess_angelina');
   if (glb) {
     const model = normalizeGLB(glb.scene, 1.9);
+    hideWeapons(model);
     model.traverse((obj) => {
       if (obj.isMesh && obj.material?.color) {
         obj.material.color.lerp(new THREE.Color(0xf472b6), 0.35);
@@ -755,7 +845,6 @@ export function createPrincess() {
 
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.18 });
     const crown = new THREE.Group();
-    crown.position.y = 1.88;
     const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.12, 16), goldMat);
     crown.add(band);
     for (let i = 0; i < 5; i++) {
@@ -764,7 +853,16 @@ export function createPrincess() {
       spike.position.set(Math.cos(a) * 0.16, 0.11, Math.sin(a) * 0.16);
       crown.add(spike);
     }
-    group.add(crown);
+    const pHead = model.getObjectByName('head');
+    if (pHead) {
+      const inv = 1 / (model.scale.x || 1);
+      crown.scale.setScalar(inv);
+      crown.position.set(0, 0.56 * inv, 0);
+      pHead.add(crown);
+    } else {
+      crown.position.y = 1.88;
+      group.add(crown);
+    }
 
     const heart = new THREE.Mesh(
       createHeartGeometry(0.48),
@@ -915,6 +1013,7 @@ export function createEnemy(type = 'fan') {
 
   if (glb) {
     const model = normalizeGLB(glb.scene, 1.85);
+    hideWeapons(model);
     const tintHex =
       type === 'lluis' ? 0x4ade80 : type === 'andres' ? 0x60a5fa : type === 'flick' ? 0xc084fc : 0xf472b6;
     model.traverse((obj) => {
@@ -941,13 +1040,29 @@ export function createEnemy(type = 'fan') {
     group.add(ring);
 
     if (type === 'lluis') {
+      const club = new THREE.Group();
       const shaft = new THREE.Mesh(
         new THREE.CylinderGeometry(0.026, 0.026, 1.2, 10),
-        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 })
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.16 })
       );
-      shaft.position.set(0.56, 0.56, 0.26);
-      shaft.rotation.x = 0.42;
-      group.add(shaft);
+      shaft.position.y = 0.5;
+      const head = new THREE.Mesh(
+        createRoundedBoxGeometry(0.16, 0.1, 0.26, 0.03, 0.02),
+        new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.85, roughness: 0.2 })
+      );
+      head.position.set(0, -0.1, 0.1);
+      club.add(shaft, head);
+      const handR = model.getObjectByName('handslot.r') || model.getObjectByName('hand.r');
+      if (handR) {
+        const inv = 1 / (model.scale.x || 1);
+        club.scale.setScalar(inv);
+        club.position.set(0, 0.04 * inv, 0.06 * inv);
+        club.rotation.x = 0.65;
+        handR.add(club);
+      } else {
+        club.position.set(0.5, 0.4, 0.2);
+        group.add(club);
+      }
       const tag = createNameTag('⛳ Lluis (BOX)', 'rgba(21, 128, 61, 0.94)', '#fde047');
       tag.position.y = 2.3;
       group.add(tag);
@@ -1649,6 +1764,44 @@ export function createDecoration(type = 'tree') {
     );
     lamp.position.y = 4.25;
     group.add(pole, lamp);
+  } else if (type === 'table') {
+    const glb = getModel('table_terrace');
+    if (glb) group.add(normalizeGLB(glb.scene, 1.25));
+  } else if (type === 'barrel') {
+    const glb = getModel('barrel');
+    if (glb) group.add(normalizeGLB(glb.scene, 1.15));
+  } else if (type === 'arch') {
+    const glb = getModel('wall_arch');
+    if (glb) group.add(normalizeGLB(glb.scene, 3.6));
+  } else if (type === 'banner_red') {
+    const glb = getModel('banner_red');
+    if (glb) group.add(normalizeGLB(glb.scene, 2.8));
+  } else if (type === 'banner_blue') {
+    const glb = getModel('banner_blue');
+    if (glb) group.add(normalizeGLB(glb.scene, 2.8));
   }
   return group;
+}
+
+export function createAmbientDust(levelId = 1) {
+  const count = 90;
+  const positions = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    positions[i * 3] = (Math.random() - 0.5) * 44;
+    positions[i * 3 + 1] = 1 + Math.random() * 14;
+    positions[i * 3 + 2] = -Math.random() * 88 + 10;
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+  const colorHex = levelId === 5 ? 0xfb923c : levelId === 4 || levelId === 6 ? 0xfde68a : levelId >= 7 ? 0x93c5fd : 0xffffff;
+  const mat = new THREE.PointsMaterial({
+    color: colorHex,
+    size: levelId === 5 ? 0.34 : 0.24,
+    transparent: true,
+    opacity: 0.72,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+  });
+  return new THREE.Points(geo, mat);
 }

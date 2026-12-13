@@ -3,12 +3,13 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { getHDRI, preloadAssets } from './assets.js?v=13';
+import { getHDRI, preloadAssets } from './assets.js?v=14';
 import { sound } from './audio.js?v=11';
 import { Controls } from './controls.js?v=11';
-import { getJoke } from './jokes.js?v=11';
-import { LEVELS } from './levels.js?v=13';
+import { getJoke } from './jokes.js?v=14';
+import { LEVELS } from './levels.js?v=14';
 import {
+  createAmbientDust,
   createBouncePad,
   createCastleTower,
   createCheckpoint,
@@ -23,7 +24,7 @@ import {
   createPrincess,
   createRoyalBed,
   setHeroTheme,
-} from './models.js?v=13';
+} from './models.js?v=14';
 import {
   createEnvironmentMap,
   createSkyDecor,
@@ -67,7 +68,7 @@ renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.12;
+renderer.toneMappingExposure = 1.08;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
@@ -77,15 +78,15 @@ const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerH
 const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.78);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.38);
 dirLight.position.set(18, 32, 20);
 dirLight.castShadow = true;
 dirLight.shadow.mapSize.set(2048, 2048);
-dirLight.shadow.bias = -0.0005;
+dirLight.shadow.bias = -0.0004;
 dirLight.shadow.normalBias = 0.02;
 dirLight.shadow.camera.near = 2;
 dirLight.shadow.camera.far = 110;
-const d = 32;
+const d = 24;
 dirLight.shadow.camera.left = -d;
 dirLight.shadow.camera.right = d;
 dirLight.shadow.camera.top = d;
@@ -130,8 +131,11 @@ const state = {
   lives: 3,
   maxLives: 5,
   envelopes: 0,
+  levelEnvelopes: 0,
   totalEnvelopes: 0,
   levelTime: 0,
+  timeRemaining: null,
+  portalUnlocked: true,
   totalTime: 0,
   upgrades: {
     speed: 0,
@@ -156,6 +160,7 @@ const UPGRADE_DEFS = [
 // Entidades del nivel actual
 let worldGroup = null;
 let skyDecor = null;
+let ambientDust = null;
 let lavaMesh = null;
 let heroMesh = null;
 let shadowDisc = null;
@@ -193,7 +198,15 @@ const player = {
 // Utilidades de interfaz
 function updateHUD() {
   const lvl = LEVELS[state.levelIndex];
-  hudLevel.textContent = lvl ? lvl.name : 'Nivel';
+  if (!lvl) {
+    hudLevel.textContent = 'Nivel';
+  } else if (lvl.mode === 'collect') {
+    hudLevel.textContent = `${lvl.name} · ✉️ ${state.levelEnvelopes}/${lvl.collectTarget}`;
+  } else if (lvl.mode === 'race' && state.timeRemaining !== null) {
+    hudLevel.textContent = `${lvl.name} · ⏱️ ${Math.max(0, Math.ceil(state.timeRemaining))}s`;
+  } else {
+    hudLevel.textContent = lvl.name;
+  }
   hudLives.textContent = '❤️'.repeat(Math.max(0, state.lives)) || '💔';
   hudEnvelopes.textContent = `✉️ ${state.envelopes}`;
   btnMute.textContent = sound.muted ? '🔇 Sonido: Silenciado' : '🔊 Sonido: Activado';
@@ -248,6 +261,7 @@ function clearLevel() {
     worldGroup = null;
   }
   skyDecor = null;
+  ambientDust = null;
   lavaMesh = null;
   for (const p of particles) scene.remove(p.mesh);
   particles = [];
@@ -267,16 +281,19 @@ function loadLevel(index) {
   clearLevel();
   state.levelIndex = index;
   state.levelTime = 0;
+  state.levelEnvelopes = 0;
   state.cameraYaw = 0;
 
   const lvl = LEVELS[index];
-  const hdriKey = lvl.id <= 2 ? 'day' : lvl.id <= 4 ? 'sunset' : 'night';
+  state.timeRemaining = lvl.mode === 'race' ? (lvl.timeLimit || 45) : null;
+  state.portalUnlocked = lvl.mode !== 'collect';
+  const hdriKey = lvl.id <= 3 ? 'day' : lvl.id <= 6 ? 'sunset' : 'night';
   const hdri = getHDRI(hdriKey);
   if (hdri) {
     scene.background = hdri;
     scene.environment = hdri;
     scene.backgroundBlurriness = 0.025;
-    scene.environmentIntensity = lvl.id <= 2 ? 1.0 : lvl.id <= 4 ? 0.92 : 0.72;
+    scene.environmentIntensity = lvl.id <= 3 ? 1.0 : lvl.id <= 6 ? 0.92 : 0.72;
   } else {
     scene.background = new THREE.Color(lvl.skyColor);
   }
@@ -293,9 +310,11 @@ function loadLevel(index) {
   }
   skyDecor = createSkyDecor(lvl.id);
   worldGroup.add(skyDecor);
+  ambientDust = createAmbientDust(lvl.id);
+  worldGroup.add(ambientDust);
 
   // Ajustar luz de recorte según el ambiente del nivel
-  rimLight.color.setHex(lvl.id === 4 ? 0xfb923c : lvl.id === 3 ? 0xfde68a : lvl.id === 6 ? 0xa5b4fc : 0xbae6fd);
+  rimLight.color.setHex(lvl.id === 5 ? 0xfb923c : lvl.id === 4 || lvl.id === 6 ? 0xfde68a : lvl.id === 8 ? 0xa5b4fc : 0xbae6fd);
 
   // Plano de lava animado si aplica
   if (lvl.hazardPlaneY !== null && lvl.hazardPlaneY !== undefined) {
@@ -442,6 +461,7 @@ function loadLevel(index) {
   if (lvl.goal.type === 'portal') {
     portalMesh = createPortal();
     portalMesh.position.set(...lvl.goal.pos);
+    portalMesh.visible = state.portalUnlocked;
     worldGroup.add(portalMesh);
   } else {
     const tower = createCastleTower();
@@ -699,14 +719,19 @@ function updatePlayer(dt) {
   const dashBoost = 19 * (1 + state.upgrades.dash * 0.14);
   const dashCdMax = Math.max(0.45, 1.0 - state.upgrades.dash * 0.18);
 
-  // Humo sutil del Marlboro de Borja
+  // Humo sutil del Marlboro saliendo directamente de la brasa
   player.smokeTimer += dt;
-  if (player.smokeTimer >= 1.15) {
+  if (player.smokeTimer >= 0.95) {
     player.smokeTimer = 0;
-    const smokePos = player.pos.clone().add(
-      new THREE.Vector3(Math.sin(player.facing) * 0.36, 1.48, Math.cos(player.facing) * 0.36)
-    );
-    spawnParticles(smokePos, 0xcbd5e1, 2, 1.2);
+    const smokePos = new THREE.Vector3();
+    if (heroMesh?.userData?.ember) {
+      heroMesh.userData.ember.getWorldPosition(smokePos);
+    } else {
+      smokePos.copy(player.pos).add(
+        new THREE.Vector3(Math.sin(player.facing) * 0.36, 1.48, Math.cos(player.facing) * 0.36)
+      );
+    }
+    spawnParticles(smokePos, 0xcbd5e1, 2, 1.1);
   }
 
   // Rotación de cámara
@@ -890,8 +915,14 @@ function updatePlayer(dt) {
     heroMesh.userData.rightArm.rotation.x = player.grounded ? 0 : -0.5;
   }
 
-  // Caída al vacío o lava
+  // Límites invisibles de arena/pista en niveles sin precipicios (Plaza / Carrera)
   const lvl = LEVELS[state.levelIndex];
+  if (lvl.arenaBounds) {
+    player.pos.x = Math.max(lvl.arenaBounds.minX, Math.min(lvl.arenaBounds.maxX, player.pos.x));
+    player.pos.z = Math.max(lvl.arenaBounds.minZ, Math.min(lvl.arenaBounds.maxZ, player.pos.z));
+  }
+
+  // Caída al vacío o lava
   const fallLimit = lvl.hazardPlaneY !== null && lvl.hazardPlaneY !== undefined ? lvl.hazardPlaneY + 0.3 : -14;
   if (player.pos.y < fallLimit) {
     respawnBorja();
@@ -946,13 +977,24 @@ function updateWorldItems(dt, time) {
       env.collected = true;
       env.mesh.visible = false;
       state.envelopes += 1;
+      state.levelEnvelopes += 1;
       state.totalEnvelopes += 1;
       sound.playCoin();
-      updateHUD();
       spawnParticles(env.mesh.position, 0x22c55e, 10, 4);
-      if (state.totalEnvelopes % 3 === 0) {
+
+      const curLvl = LEVELS[state.levelIndex];
+      if (curLvl.mode === 'collect' && !state.portalUnlocked && state.levelEnvelopes >= curLvl.collectTarget) {
+        state.portalUnlocked = true;
+        if (portalMesh) {
+          portalMesh.visible = true;
+          spawnParticles(portalMesh.position.clone().add(new THREE.Vector3(0, 1.5, 0)), 0xfacc15, 24, 6);
+        }
+        sound.playCheckpoint();
+        showToast('✨ ¡Portal desbloqueado! ¡Corre al fondo de la plaza!', 3.2);
+      } else if (state.totalEnvelopes % 3 === 0) {
         showBorjaJoke('envelope', 4.5);
       }
+      updateHUD();
     }
   }
 
@@ -1071,7 +1113,7 @@ function updateWorldItems(dt, time) {
 
   // Meta del nivel
   const lvl = LEVELS[state.levelIndex];
-  if (portalMesh) {
+  if (portalMesh && state.portalUnlocked) {
     portalMesh.userData.torus.rotation.z += dt * 1.4;
     if (portalMesh.userData.inner) portalMesh.userData.inner.rotation.z -= dt * 2.1;
     const gPos = new THREE.Vector3(...lvl.goal.pos);
@@ -1155,9 +1197,10 @@ function updateParticles(dt) {
 function updateCamera(dt, time) {
   if (state.mode === 'victory' && princessMesh) {
     const target = princessMesh.position;
-    const angle = time * 0.9;
-    camera.position.set(target.x + Math.sin(angle) * 7, target.y + 3.2, target.z + Math.cos(angle) * 7);
-    camera.lookAt(target.x, target.y + 1.2, target.z);
+    // Barrido frontal suave para que la torre del castillo nunca tape a Borja ni a Angelina
+    const angle = Math.sin(time * 0.55) * 0.65;
+    camera.position.set(target.x + Math.sin(angle) * 6.8, target.y + 3.0, target.z + Math.cos(angle) * 6.8);
+    camera.lookAt(target.x, target.y + 1.15, target.z);
     return;
   }
 
@@ -1199,6 +1242,17 @@ function animate(now) {
   if (state.mode === 'playing') {
     state.levelTime += dt;
     state.totalTime += dt;
+    if (state.timeRemaining !== null) {
+      const prevSec = Math.ceil(state.timeRemaining);
+      state.timeRemaining -= dt;
+      if (Math.ceil(state.timeRemaining) !== prevSec) updateHUD();
+      if (state.timeRemaining <= 0) {
+        const lvl = LEVELS[state.levelIndex];
+        state.timeRemaining = lvl.timeLimit || 45;
+        respawnBorja();
+        showToast('⏱️ ¡Se acabó el tiempo! Vuelve a intentarlo', 2.4);
+      }
+    }
     state.autoJokeTimer -= dt;
     if (state.autoJokeTimer <= 0) {
       state.autoJokeTimer = 18;
@@ -1268,6 +1322,10 @@ function animate(now) {
       }
     }
   }
+  if (ambientDust) {
+    ambientDust.position.y = Math.sin(time * 0.45) * 0.6;
+    ambientDust.rotation.y = Math.sin(time * 0.12) * 0.04;
+  }
 
   composer.render();
 }
@@ -1313,9 +1371,13 @@ async function boot() {
     btnStartPlay.textContent = '¡Jugar con Borja!';
   }
 
+  const nivelParam = parseInt(params.get('nivel'), 10);
   if (params.get('escena') === 'final') {
     loadLevel(LEVELS.length - 1);
     triggerVictoryCutscene();
+  } else if (Number.isInteger(nivelParam) && nivelParam >= 1 && nivelParam <= LEVELS.length) {
+    loadLevel(nivelParam - 1);
+    state.mode = 'playing';
   } else {
     loadLevel(0);
     modalStart.showModal();

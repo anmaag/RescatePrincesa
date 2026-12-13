@@ -12,6 +12,11 @@ const MODEL_PATHS = {
   bed_royal: './assets/models/bed_royal.glb',
   pillar: './assets/models/pillar.glb',
   torch: './assets/models/torch.glb',
+  table_terrace: './assets/models/table_terrace.glb',
+  barrel: './assets/models/barrel.glb',
+  wall_arch: './assets/models/wall_arch.glb',
+  banner_red: './assets/models/banner_red.glb',
+  banner_blue: './assets/models/banner_blue.glb',
 };
 
 const HDRI_PATHS = {
