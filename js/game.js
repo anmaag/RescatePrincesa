@@ -13,11 +13,19 @@ import {
   createEnvelope,
   createHero,
   createPepsiCan,
+  createPlatform,
   createPortal,
   createPrincess,
   createRoyalBed,
   setHeroTheme,
-} from './models.js?v=11';
+} from './models.js?v=12';
+import {
+  createEnvironmentMap,
+  createSkyDecor,
+  createSkyDome,
+  getTexture,
+  getTextureSet,
+} from './textures.js?v=12';
 
 // Referencias DOM
 const canvas = document.getElementById('game-canvas');
@@ -47,23 +55,29 @@ const shopListEl = document.getElementById('shop-list');
 const clearStatsEl = document.getElementById('clear-stats');
 const victoryStatsEl = document.getElementById('victory-stats');
 
-// Escena Three.js
+// Escena Three.js con renderizado PBR estilizado
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.12;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 
 const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 260);
+scene.environment = createEnvironmentMap(renderer);
+const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.1, 280);
 
-const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.85);
+const hemiLight = new THREE.HemisphereLight(0xffffff, 0x334155, 0.78);
 scene.add(hemiLight);
 
-const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.15);
+const dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
 dirLight.position.set(18, 32, 20);
 dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(1024, 1024);
+dirLight.shadow.mapSize.set(2048, 2048);
+dirLight.shadow.bias = -0.0005;
+dirLight.shadow.normalBias = 0.02;
 dirLight.shadow.camera.near = 2;
 dirLight.shadow.camera.far = 110;
 const d = 32;
@@ -73,6 +87,11 @@ dirLight.shadow.camera.top = d;
 dirLight.shadow.camera.bottom = -d;
 scene.add(dirLight);
 scene.add(dirLight.target);
+
+// Luz de recorte (rim light) para separar personajes del fondo
+const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.52);
+rimLight.position.set(-16, 14, -22);
+scene.add(rimLight);
 
 // Controles
 const controls = new Controls({
@@ -119,6 +138,8 @@ const UPGRADE_DEFS = [
 
 // Entidades del nivel actual
 let worldGroup = null;
+let skyDecor = null;
+let lavaMesh = null;
 let heroMesh = null;
 let shadowDisc = null;
 let princessMesh = null;
@@ -181,11 +202,16 @@ function showCutsceneLine(speaker, text, duration = 2.6) {
   state.speechTimer = duration;
 }
 
+const particleGeo = new THREE.SphereGeometry(0.11, 8, 8);
 function spawnParticles(pos, color, count = 12, speed = 5) {
-  const geo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-  const mat = new THREE.MeshBasicMaterial({ color });
+  const mat = new THREE.MeshStandardMaterial({
+    color,
+    emissive: color,
+    emissiveIntensity: 0.45,
+    roughness: 0.35,
+  });
   for (let i = 0; i < count; i++) {
-    const mesh = new THREE.Mesh(geo, mat);
+    const mesh = new THREE.Mesh(particleGeo, mat);
     mesh.position.copy(pos);
     const angle = Math.random() * Math.PI * 2;
     const up = 2 + Math.random() * speed;
@@ -204,6 +230,8 @@ function clearLevel() {
     scene.remove(worldGroup);
     worldGroup = null;
   }
+  skyDecor = null;
+  lavaMesh = null;
   for (const p of particles) scene.remove(p.mesh);
   particles = [];
   platforms = [];
@@ -232,38 +260,37 @@ function loadLevel(index) {
   worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // Plano de lava si aplica
+  // Cielo con degradado atmosférico, sol/luna y nubes 3D
+  const skyDome = createSkyDome(lvl.id, lvl.skyColor, lvl.fogColor);
+  worldGroup.add(skyDome);
+  skyDecor = createSkyDecor(lvl.id);
+  worldGroup.add(skyDecor);
+
+  // Ajustar luz de recorte según el ambiente del nivel
+  rimLight.color.setHex(lvl.id === 4 ? 0xfb923c : lvl.id === 3 ? 0xfde68a : lvl.id === 6 ? 0xa5b4fc : 0xbae6fd);
+
+  // Plano de lava animado si aplica
   if (lvl.hazardPlaneY !== null && lvl.hazardPlaneY !== undefined) {
-    const lava = new THREE.Mesh(
+    const lavaSet = getTextureSet('lava');
+    lavaMesh = new THREE.Mesh(
       new THREE.PlaneGeometry(240, 240),
-      new THREE.MeshBasicMaterial({ color: lvl.hazardColor || 0xea580c })
+      new THREE.MeshStandardMaterial({
+        map: lavaSet.map,
+        emissive: new THREE.Color(lvl.hazardColor || 0xea580c),
+        emissiveMap: lavaSet.map,
+        emissiveIntensity: 1.05,
+        roughness: 0.35,
+      })
     );
-    lava.rotation.x = -Math.PI / 2;
-    lava.position.set(0, lvl.hazardPlaneY, -40);
-    worldGroup.add(lava);
+    lavaMesh.rotation.x = -Math.PI / 2;
+    lavaMesh.position.set(0, lvl.hazardPlaneY, -40);
+    worldGroup.add(lavaMesh);
   }
 
-  // Plataformas
+  // Plataformas esculpidas PBR (misma caja de colisión exacta)
   for (const pDef of lvl.platforms) {
     const [w, h, dLen] = pDef.size;
-    const pGroup = new THREE.Group();
-    const base = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, dLen),
-      new THREE.MeshStandardMaterial({ color: pDef.color, roughness: 0.8 })
-    );
-    base.receiveShadow = true;
-    base.castShadow = true;
-    pGroup.add(base);
-
-    const top = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.08, 0.22, dLen + 0.08),
-      new THREE.MeshStandardMaterial({ color: pDef.topColor, roughness: 0.65 })
-    );
-    top.position.y = h / 2 - 0.05;
-    top.receiveShadow = true;
-    pGroup.add(top);
-
-    pGroup.position.set(...pDef.pos);
+    const pGroup = createPlatform(pDef, lvl.id);
     worldGroup.add(pGroup);
 
     platforms.push({
@@ -404,8 +431,13 @@ function loadLevel(index) {
   worldGroup.add(heroMesh);
 
   shadowDisc = new THREE.Mesh(
-    new THREE.CircleGeometry(0.55, 18),
-    new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.36, depthWrite: false })
+    new THREE.PlaneGeometry(1.5, 1.5),
+    new THREE.MeshBasicMaterial({
+      map: getTexture('softShadow'),
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    })
   );
   shadowDisc.rotation.x = -Math.PI / 2;
   worldGroup.add(shadowDisc);
@@ -1000,6 +1032,7 @@ function updateWorldItems(dt, time) {
   const lvl = LEVELS[state.levelIndex];
   if (portalMesh) {
     portalMesh.userData.torus.rotation.z += dt * 1.4;
+    if (portalMesh.userData.inner) portalMesh.userData.inner.rotation.z -= dt * 2.1;
     const gPos = new THREE.Vector3(...lvl.goal.pos);
     if (player.pos.distanceTo(gPos) < 1.8) {
       sound.playLevelClear();
@@ -1171,6 +1204,19 @@ function animate(now) {
 
     updateParticles(dt);
     updateCamera(dt, time);
+  }
+
+  // Animación sutil del entorno (lava y nubes 3D)
+  if (lavaMesh?.material?.map) {
+    lavaMesh.material.map.offset.x = (time * 0.03) % 1;
+    lavaMesh.material.map.offset.y = (time * 0.018) % 1;
+  }
+  if (skyDecor) {
+    for (const child of skyDecor.children) {
+      if (child.userData?.speed) {
+        child.position.x = child.userData.baseX + Math.sin(time * 0.08 * child.userData.speed) * 4.5;
+      }
+    }
   }
 
   renderer.render(scene, camera);

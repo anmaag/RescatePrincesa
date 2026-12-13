@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rescate-princesa-v11';
+const CACHE_NAME = 'rescate-princesa-v12';
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './js/audio.js',
   './js/jokes.js',
   './js/controls.js',
+  './js/textures.js',
   './js/models.js',
   './js/levels.js',
   './js/game.js',
