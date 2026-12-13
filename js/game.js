@@ -27,7 +27,7 @@ import {
   createRoyalBed,
   createSoccerBall,
   setHeroTheme,
-} from './models.js?v=17';
+} from './models.js?v=18';
 import {
   createEnvironmentMap,
   createSkyDecor,
@@ -561,8 +561,8 @@ function loadLevel(index) {
   heroMesh.position.copy(player.pos);
 
   if (lvl.mode === 'metalslug') {
-    camera.position.set(player.pos.x + 3.2, player.pos.y + 4.4, 13.5);
-    camera.lookAt(player.pos.x + 2.8, player.pos.y + 1.4, 0);
+    camera.position.set(player.pos.x + 3.8, player.pos.y + 4.8, 15.2);
+    camera.lookAt(player.pos.x + 3.2, player.pos.y + 1.4, 0);
   } else {
     camera.position.set(player.pos.x, player.pos.y + 5.5, player.pos.z + 10.5);
     camera.lookAt(player.pos.x, player.pos.y + 1.2, player.pos.z);
@@ -721,7 +721,7 @@ btnShop.addEventListener('click', openShop);
 btnJoke.addEventListener('click', () => showBorjaJoke('general', 4.6));
 
 // Físicas y actualización por frame
-function hurtBorja(knockDir) {
+function hurtBorja(knockDir, reasonToast = '💔 ¡Cuidado, Borja!') {
   if (player.invulnTimer > 0) return;
   state.lives -= 1;
   sound.playHurt();
@@ -733,13 +733,13 @@ function hurtBorja(knockDir) {
     return;
   }
 
-  player.invulnTimer = 1.4;
+  player.invulnTimer = 1.8;
   player.vel.y = 8.5;
   if (knockDir) {
     player.vel.x = knockDir.x * 7;
     player.vel.z = knockDir.z * 7;
   }
-  showToast('💔 ¡Cuidado, Borja!', 1.6);
+  showToast(reasonToast, 1.8);
 }
 
 function respawnBorja() {
@@ -861,7 +861,15 @@ function updatePlayer(dt) {
     player.vel.z += (targetVz - player.vel.z) * Math.min(1, accel * dt);
   }
 
-  if (Math.hypot(worldMoveX, worldMoveZ) > 0.12) {
+  if (curLvl.mode === 'metalslug') {
+    if (Math.abs(worldMoveX) > 0.15) {
+      const targetFacing = worldMoveX > 0 ? Math.PI / 2 : -Math.PI / 2;
+      let diff = targetFacing - player.facing;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      player.facing += diff * Math.min(1, 18 * dt);
+    }
+  } else if (Math.hypot(worldMoveX, worldMoveZ) > 0.12) {
     const targetFacing = Math.atan2(worldMoveX, worldMoveZ);
     let diff = targetFacing - player.facing;
     while (diff > Math.PI) diff -= Math.PI * 2;
@@ -1186,11 +1194,11 @@ function updateWorldItems(dt, time) {
       en.mesh.userData.dribbleBall.rotation.x += dt * en.speed * 3.5;
     }
 
-    // Disparos de enemigos en modo Metal Slug (bloqueados por coberturas sólidas)
-    if (en.shoots && Math.abs(en.pos.x - player.pos.x) < 17) {
+    // Disparos de enemigos en modo Metal Slug (solo cuando están en pantalla y bloqueados por coberturas)
+    if (en.shoots && en.pos.x > player.pos.x - 1.5 && en.pos.x < player.pos.x + 11.5) {
       en.shootTimer -= dt;
       if (en.shootTimer <= 0) {
-        en.shootTimer = en.type === 'captain' ? 1.15 : 2.1 + Math.random() * 1.1;
+        en.shootTimer = en.type === 'captain' ? 1.9 : 2.9 + Math.random() * 1.1;
         const dir = new THREE.Vector3(player.pos.x - en.pos.x, 0, player.pos.z - en.pos.z);
         if (dir.lengthSq() > 0.01) dir.normalize();
         const eShot = createProjectile(true);
@@ -1199,7 +1207,7 @@ function updateWorldItems(dt, time) {
         projectiles.push({
           mesh: eShot,
           pos: eShot.position.clone(),
-          vel: dir.multiplyScalar(en.type === 'captain' ? 13 : 9.5),
+          vel: dir.multiplyScalar(en.type === 'captain' ? 8.0 : 6.2),
           isEnemy: true,
           life: 2.2,
         });
@@ -1366,10 +1374,21 @@ function updateWorldItems(dt, time) {
     if (!hitSomething && pr.isEnemy) {
       if (Math.hypot(pr.pos.x - player.pos.x, pr.pos.z - player.pos.z) < 0.72 && Math.abs(pr.pos.y - (player.pos.y + 0.9)) < 0.95) {
         hitSomething = true;
-        hurtBorja(pr.vel.clone().normalize());
+        hurtBorja(pr.vel.clone().normalize(), '💥 ¡Te dio un disparo rival!');
       }
     } else if (!hitSomething && !pr.isEnemy) {
-      for (const en of enemies) {
+      // Interceptar y destruir disparos enemigos en el aire
+      for (const other of projectiles) {
+        if (!other.isEnemy || other.life <= 0) continue;
+        if (other.pos.distanceTo(pr.pos) < 0.75) {
+          other.life = 0;
+          hitSomething = true;
+          spawnParticles(pr.pos, 0xfef08a, 8, 3.5);
+          break;
+        }
+      }
+      if (!hitSomething) {
+        for (const en of enemies) {
         if (!en.alive) continue;
         if (Math.hypot(pr.pos.x - en.pos.x, pr.pos.z - en.pos.z) < en.radius + 0.3 && Math.abs(pr.pos.y - (en.pos.y + en.height * 0.5)) < en.height * 0.65) {
           hitSomething = true;
@@ -1391,10 +1410,11 @@ function updateWorldItems(dt, time) {
               showToast('💥 ¡Capitán Culé derrotado! ¡Corre al portal del fondo!', 3.4);
               showBorjaJoke('estanco', 4.5);
             }
-          } else if (en.type === 'captain') {
+            } else if (en.type === 'captain') {
             updateHUD();
           }
           break;
+        }
         }
       }
     }
@@ -1500,14 +1520,14 @@ function updateCamera(dt, time) {
 
   const curLvl = LEVELS[state.levelIndex];
   if (curLvl?.mode === 'metalslug') {
-    const idealX = player.pos.x + 3.2;
-    const idealY = player.pos.y + 4.4;
-    const idealZ = 13.5;
+    const idealX = player.pos.x + 3.8;
+    const idealY = player.pos.y + 4.8;
+    const idealZ = 15.2;
     const smooth = 1 - Math.exp(-9 * dt);
     camera.position.x += (idealX - camera.position.x) * smooth;
     camera.position.y += (idealY - camera.position.y) * smooth;
     camera.position.z += (idealZ - camera.position.z) * smooth;
-    camera.lookAt(player.pos.x + 2.8, player.pos.y + 1.4, 0);
+    camera.lookAt(player.pos.x + 3.2, player.pos.y + 1.4, 0);
     dirLight.position.set(player.pos.x + 14, player.pos.y + 26, player.pos.z + 16);
     dirLight.target.position.copy(player.pos);
     return;
