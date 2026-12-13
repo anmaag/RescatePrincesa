@@ -759,6 +759,37 @@ function makeEstancoSignTexture() {
   return finalizeTexture(canvas, { srgb: true, repeat: [1, 1], wrap: THREE.ClampToEdgeWrapping });
 }
 
+function makeStreetAsphaltTexture() {
+  const rand = seededRandom(1414);
+  const { canvas: c, ctx, size } = makeCanvas(512);
+  ctx.fillStyle = '#334155';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle asphalt aggregate
+  for (let i = 0; i < 1800; i++) {
+    const x = rand() * size;
+    const y = rand() * size;
+    ctx.fillStyle = rand() > 0.5 ? 'rgba(255,255,255,0.06)' : 'rgba(15,23,42,0.18)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  // Sidewalk curbs top & bottom
+  ctx.fillStyle = '#94a3b8';
+  ctx.fillRect(0, 0, size, 88);
+  ctx.fillRect(0, size - 88, size, 88);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillRect(0, 84, size, 8);
+  ctx.fillRect(0, size - 92, size, 8);
+
+  // Dashed yellow center line
+  ctx.fillStyle = '#facc15';
+  for (let x = 16; x < size; x += 96) {
+    ctx.fillRect(x, size / 2 - 7, 56, 14);
+  }
+
+  return finalizeTexture(c, { srgb: true, repeat: [10, 1], wrap: THREE.RepeatWrapping });
+}
+
 export function getTextureSet(name) {
   if (textureCache.has(name)) return textureCache.get(name);
   let set;
@@ -833,6 +864,9 @@ export function getTexture(name) {
       break;
     case 'estancoSign':
       tex = makeEstancoSignTexture();
+      break;
+    case 'streetAsphalt':
+      tex = makeStreetAsphaltTexture();
       break;
     default:
       tex = getTextureSet('stone').map;

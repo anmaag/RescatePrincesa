@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { createAnimController, getModel, getPBRSet } from './assets.js?v=14';
-import { getTexture, getTextureSet } from './textures.js?v=16';
+import { getTexture, getTextureSet } from './textures.js?v=20';
 
 const jerseyTextureCache = new Map();
 
@@ -298,9 +298,10 @@ export function createPlatform(pDef, levelId = 1) {
     stone: 'cobble',
     rock: 'rock',
   };
-  const isFootballPitch = levelId === 4 && !isGoalGold && topTexName === 'pitch';
+  const isStreet = levelId === 1 && !isGoalGold;
+  const isFootballPitch = levelId === 3 && !isGoalGold && topTexName === 'pitch';
   const isBoardArena = levelId === 5 && !isGoalGold;
-  const topPBR = !isGoalGold && !isFootballPitch && !isBoardArena && pbrMapName[topTexName] ? getPBRSet(pbrMapName[topTexName]) : null;
+  const topPBR = !isGoalGold && !isStreet && !isFootballPitch && !isBoardArena && pbrMapName[topTexName] ? getPBRSet(pbrMapName[topTexName]) : null;
   const basePBR = pbrMapName[baseTexName] ? getPBRSet(pbrMapName[baseTexName]) : null;
   const rxTop = Math.max(1, w / 4.2);
   const ryTop = Math.max(1, dLen / 4.2);
@@ -313,7 +314,13 @@ export function createPlatform(pDef, levelId = 1) {
   const radius = Math.min(0.65, Math.min(w, dLen) * 0.16);
   const topGeo = createRoundedBoxGeometry(w + 0.14, deckH, dLen + 0.14, radius, bevel);
 
-  const topMat = isFootballPitch
+  const topMat = isStreet
+    ? new THREE.MeshStandardMaterial({
+        map: getTexture('streetAsphalt'),
+        roughness: 0.78,
+        metalness: 0.04,
+      })
+    : isFootballPitch
     ? new THREE.MeshStandardMaterial({
         map: getTexture('stadiumPitch'),
         roughness: 0.78,
@@ -1054,6 +1061,7 @@ export const DECOR_COLLIDERS = {
   ballot: { halfX: 0.58, halfZ: 0.58, height: 1.15, solidTop: true },
   crate: { halfX: 0.78, halfZ: 0.78, height: 1.35, solidTop: true },
   barricade: { halfX: 0.65, halfZ: 1.55, height: 1.15, solidTop: true },
+  van: { halfX: 2.3, halfZ: 1.2, height: 2.2, solidTop: true },
   tree: { halfX: 0.45, halfZ: 0.45, height: 2.8, solidTop: false },
 };
 
@@ -1977,7 +1985,41 @@ export function createDecoration(type = 'tree') {
     strap1.position.y = 0.25;
     const strap2 = strap1.clone();
     strap2.position.y = 1.12;
-    group.add(box, strap1, strap2);
+    const star = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.24, 0),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, emissive: 0xd97706, emissiveIntensity: 0.4, metalness: 0.6 })
+    );
+    star.position.set(0, 0.68, 0.76);
+    star.scale.set(1, 1, 0.35);
+    group.add(box, strap1, strap2, star);
+  } else if (type === 'van') {
+    const bodyMat = new THREE.MeshStandardMaterial({ color: 0x004d98, roughness: 0.35, metalness: 0.25 });
+    const stripeMat = new THREE.MeshStandardMaterial({ color: 0xa50044, roughness: 0.4 });
+    const wheelMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8, roughness: 0.15, metalness: 0.5 });
+
+    const body = new THREE.Mesh(createRoundedBoxGeometry(4.4, 1.55, 2.2, 0.24, 0.08), bodyMat);
+    body.position.y = 1.15;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    const stripe = new THREE.Mesh(createRoundedBoxGeometry(4.46, 0.34, 2.24, 0.08, 0.02), stripeMat);
+    stripe.position.y = 1.05;
+    const windshield = new THREE.Mesh(createRoundedBoxGeometry(0.18, 0.62, 1.8, 0.06, 0.02), glassMat);
+    windshield.position.set(-2.14, 1.48, 0);
+    const wheelGeo = new THREE.CylinderGeometry(0.42, 0.42, 0.32, 16);
+    wheelGeo.rotateX(Math.PI / 2);
+    for (const [wx, wz] of [[-1.35, 1.08], [1.35, 1.08], [-1.35, -1.08], [1.35, -1.08]]) {
+      const w = new THREE.Mesh(wheelGeo, wheelMat);
+      w.position.set(wx, 0.42, wz);
+      w.castShadow = true;
+      group.add(w);
+    }
+    const beacon = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.16, 0.2, 0.22, 12),
+      new THREE.MeshStandardMaterial({ color: 0xef4444, emissive: 0xdc2626, emissiveIntensity: 1.5 })
+    );
+    beacon.position.set(-1.1, 2.04, 0);
+    group.add(body, stripe, windshield, beacon);
   } else if (type === 'barricade') {
     const bagMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.88 });
     const hazardMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });

@@ -7,7 +7,7 @@ import { getHDRI, preloadAssets } from './assets.js?v=14';
 import { sound } from './audio.js?v=11';
 import { Controls } from './controls.js?v=17';
 import { getJoke } from './jokes.js?v=17';
-import { LEVELS } from './levels.js?v=19';
+import { LEVELS } from './levels.js?v=20';
 import {
   DECOR_COLLIDERS,
   createAmbientDust,
@@ -27,14 +27,14 @@ import {
   createRoyalBed,
   createSoccerBall,
   setHeroTheme,
-} from './models.js?v=19';
+} from './models.js?v=20';
 import {
   createEnvironmentMap,
   createSkyDecor,
   createSkyDome,
   getTexture,
   getTextureSet,
-} from './textures.js?v=16';
+} from './textures.js?v=20';
 
 // Referencias DOM
 const canvas = document.getElementById('game-canvas');
@@ -150,6 +150,7 @@ const state = {
     dash: 0,
   },
   cameraYaw: 0,
+  cameraShake: 0,
   toastTimer: 0,
   speechTimer: 0,
   autoJokeTimer: 14,
@@ -201,6 +202,7 @@ const player = {
   colaTimer: 0,
   smokeTimer: 0,
   invulnTimer: 0,
+  crouching: false,
   standingPlatform: null,
   walkPhase: 0,
   spinTimer: 0,
@@ -501,6 +503,7 @@ function loadLevel(index) {
     const col = DECOR_COLLIDERS[dec.type];
     if (col) {
       obstacles.push({
+        mesh,
         x: dec.pos[0],
         y: dec.pos[1],
         z: dec.pos[2],
@@ -508,6 +511,10 @@ function loadLevel(index) {
         halfZ: col.halfZ,
         height: col.height,
         solidTop: col.solidTop,
+        destructible: Boolean(dec.destructible),
+        hp: dec.hp || 3,
+        drop: dec.drop || null,
+        destroyed: false,
       });
     }
   }
@@ -812,15 +819,17 @@ function updatePlayer(dt) {
   // Rotación de cámara
   state.cameraYaw += controls.consumeCameraDelta(dt);
 
-  // Movimiento relativo a la cámara (en Metal Slug es lateral en pantalla)
+  // Movimiento relativo a la cámara (en Metal Slug es carril único 2.5D en z = 0)
   const curLvl = LEVELS[state.levelIndex];
   const input = controls.getMoveVector();
   let worldMoveX;
   let worldMoveZ;
   if (curLvl.mode === 'metalslug') {
     worldMoveX = input.x;
-    worldMoveZ = input.y;
+    worldMoveZ = 0;
+    player.crouching = player.grounded && input.y > 0.45;
   } else {
+    player.crouching = false;
     const sinY = Math.sin(state.cameraYaw);
     const cosY = Math.cos(state.cameraYaw);
     worldMoveX = input.x * cosY + input.y * sinY;
@@ -836,20 +845,24 @@ function updatePlayer(dt) {
   if (player.fireCooldown > 0) player.fireCooldown -= dt;
   if (player.invulnTimer > 0) player.invulnTimer -= dt;
 
-  // Disparo estilo Metal Slug o Impulso (Dash) según el nivel
+  // Disparo estilo Metal Slug (horizontal, agachado o apuntando arriba) o Impulso (Dash)
   if (curLvl.mode === 'metalslug') {
     controls.consumeDash();
     if (controls.isFireHeld() && player.fireCooldown <= 0) {
-      player.fireCooldown = player.colaTimer > 0 ? 0.12 : 0.24;
-      const dirX = Math.sin(player.facing);
-      const dirZ = Math.cos(player.facing);
+      player.fireCooldown = player.colaTimer > 0 ? 0.12 : 0.23;
+      const aimUp = input.y < -0.45;
+      const dirX = Math.sin(player.facing) >= 0 ? 1 : -1;
+      const shotY = player.pos.y + (player.crouching ? 0.58 : aimUp ? 1.55 : 1.05);
       const shotMesh = createProjectile(false);
-      shotMesh.position.set(player.pos.x + dirX * 0.65, player.pos.y + 1.05, player.pos.z + dirZ * 0.65);
+      shotMesh.position.set(player.pos.x + dirX * 0.65, shotY, 0);
+      const shotVel = aimUp
+        ? new THREE.Vector3(dirX * 19, 14.5, 0)
+        : new THREE.Vector3(dirX * 26, 0, 0);
       scene.add(shotMesh);
       projectiles.push({
         mesh: shotMesh,
         pos: shotMesh.position.clone(),
-        vel: new THREE.Vector3(dirX * 26, 0, dirZ * 26),
+        vel: shotVel,
         isEnemy: false,
         life: 1.15,
       });
@@ -928,11 +941,33 @@ function updatePlayer(dt) {
   player.vel.y -= 32 * dt;
   player.vel.y = Math.max(player.vel.y, -26);
 
-  // Integración y colisión simple con plataformas (eje Y + empuje lateral)
+  // Integración y límites de arena ANTES de colisiones (imposible salirse o caer por los lados)
   const prevY = player.pos.y;
   player.pos.x += player.vel.x * dt;
   player.pos.z += player.vel.z * dt;
   player.pos.y += player.vel.y * dt;
+
+  const lvl = LEVELS[state.levelIndex];
+  if (lvl.mode === 'metalslug') {
+    player.pos.z = 0;
+    player.vel.z = 0;
+  }
+  if (lvl.arenaBounds) {
+    if (player.pos.x < lvl.arenaBounds.minX) {
+      player.pos.x = lvl.arenaBounds.minX;
+      player.vel.x = Math.max(0, player.vel.x);
+    } else if (player.pos.x > lvl.arenaBounds.maxX) {
+      player.pos.x = lvl.arenaBounds.maxX;
+      player.vel.x = Math.min(0, player.vel.x);
+    }
+    if (player.pos.z < lvl.arenaBounds.minZ) {
+      player.pos.z = lvl.arenaBounds.minZ;
+      player.vel.z = Math.max(0, player.vel.z);
+    } else if (player.pos.z > lvl.arenaBounds.maxZ) {
+      player.pos.z = lvl.arenaBounds.maxZ;
+      player.vel.z = Math.min(0, player.vel.z);
+    }
+  }
 
   player.grounded = false;
   player.standingPlatform = null;
@@ -978,6 +1013,7 @@ function updatePlayer(dt) {
 
   // Colisión física sólida con obstáculos/coberturas (evita atravesar cajas, barriles, mesas, consolas, etc.)
   for (const obs of obstacles) {
+    if (obs.destroyed) continue;
     const halfX = obs.halfX + pRadius;
     const halfZ = obs.halfZ + pRadius;
     const obsBot = obs.y;
@@ -1018,9 +1054,10 @@ function updatePlayer(dt) {
     shadowDisc.visible = false;
   }
 
-  // Animación del modelo de Borja
+  // Animación del modelo de Borja (incluye agacharse en Metal Slug)
   heroMesh.position.copy(player.pos);
   heroMesh.rotation.y = player.facing;
+  heroMesh.scale.y = player.crouching ? 0.66 : 1.0;
   heroMesh.visible = player.invulnTimer <= 0 || Math.floor(player.invulnTimer * 14) % 2 === 0;
 
   if (player.spinTimer > 0) {
@@ -1054,13 +1091,6 @@ function updatePlayer(dt) {
     heroMesh.userData.rightLeg.rotation.x = 0;
     heroMesh.userData.leftArm.rotation.x = player.grounded ? 0 : -0.5;
     heroMesh.userData.rightArm.rotation.x = player.grounded ? 0 : -0.5;
-  }
-
-  // Límites invisibles de arena/pista en niveles sin precipicios (Plaza / Carrera)
-  const lvl = LEVELS[state.levelIndex];
-  if (lvl.arenaBounds) {
-    player.pos.x = Math.max(lvl.arenaBounds.minX, Math.min(lvl.arenaBounds.maxX, player.pos.x));
-    player.pos.z = Math.max(lvl.arenaBounds.minZ, Math.min(lvl.arenaBounds.maxZ, player.pos.z));
   }
 
   // Caída al vacío o lava
@@ -1230,10 +1260,13 @@ function updateWorldItems(dt, time) {
         if (en.chargeTimer <= 0) {
           if (en.chargeMesh) en.chargeMesh.visible = false;
           en.shootTimer = en.type === 'captain' ? 2.4 : 3.4 + Math.random() * 1.2;
-          const dir = new THREE.Vector3(player.pos.x - en.pos.x, 0, player.pos.z - en.pos.z);
+          const curLvl2 = LEVELS[state.levelIndex];
+          const dir = curLvl2.mode === 'metalslug'
+            ? new THREE.Vector3(player.pos.x >= en.pos.x ? 1 : -1, 0, 0)
+            : new THREE.Vector3(player.pos.x - en.pos.x, 0, player.pos.z - en.pos.z);
           if (dir.lengthSq() > 0.01) dir.normalize();
           const eShot = createProjectile(true);
-          eShot.position.set(en.pos.x + dir.x * 0.75, en.pos.y + 1.05, en.pos.z + dir.z * 0.75);
+          eShot.position.set(en.pos.x + dir.x * 0.75, en.pos.y + 1.02, en.pos.z + dir.z * 0.75);
           const shotVel = dir.multiplyScalar(en.type === 'captain' ? 6.5 : 5.2);
           eShot.lookAt(eShot.position.clone().add(shotVel));
           scene.add(eShot);
@@ -1403,9 +1436,10 @@ function updateWorldItems(dt, time) {
 
     let hitSomething = pr.life <= 0;
 
-    // Impacto contra coberturas/obstáculos sólidos
+    // Impacto contra coberturas/obstáculos sólidos (cajas destructibles sueltan botín)
     if (!hitSomething) {
       for (const obs of obstacles) {
+        if (obs.destroyed) continue;
         if (
           Math.abs(pr.pos.x - obs.x) < obs.halfX + 0.15 &&
           Math.abs(pr.pos.z - obs.z) < obs.halfZ + 0.15 &&
@@ -1414,13 +1448,48 @@ function updateWorldItems(dt, time) {
         ) {
           hitSomething = true;
           spawnParticles(pr.pos, pr.isEnemy ? 0xef4444 : 0xfacc15, 5, 2.5);
+          if (!pr.isEnemy && obs.destructible) {
+            obs.hp -= 1;
+            if (obs.hp <= 0) {
+              obs.destroyed = true;
+              if (obs.mesh) obs.mesh.visible = false;
+              state.cameraShake = 0.22;
+              sound.playStomp();
+              spawnParticles(new THREE.Vector3(obs.x, obs.y + 0.8, obs.z), 0xd97706, 18, 5);
+              if (obs.drop === 'cola') {
+                const cMesh = createColaCan();
+                cMesh.position.set(obs.x, obs.y + 0.9, obs.z);
+                worldGroup.add(cMesh);
+                colaCans.push({
+                  mesh: cMesh,
+                  baseY: obs.y + 0.9,
+                  pos: new THREE.Vector3(obs.x, obs.y + 0.9, obs.z),
+                  collected: false,
+                  phase: 0,
+                });
+              } else if (obs.drop === 'envelope') {
+                const eMesh = createEnvelope();
+                eMesh.position.set(obs.x, obs.y + 0.9, obs.z);
+                worldGroup.add(eMesh);
+                envelopes.push({
+                  mesh: eMesh,
+                  baseY: obs.y + 0.9,
+                  pos: new THREE.Vector3(obs.x, obs.y + 0.9, obs.z),
+                  collected: false,
+                  phase: 0,
+                });
+              }
+            }
+          }
           break;
         }
       }
     }
 
     if (!hitSomething && pr.isEnemy) {
-      if (Math.hypot(pr.pos.x - player.pos.x, pr.pos.z - player.pos.z) < 0.72 && Math.abs(pr.pos.y - (player.pos.y + 0.9)) < 0.95) {
+      const playerHitH = player.crouching ? 0.55 : 0.95;
+      const playerCenterY = player.pos.y + (player.crouching ? 0.45 : 0.9);
+      if (Math.hypot(pr.pos.x - player.pos.x, pr.pos.z - player.pos.z) < 0.72 && Math.abs(pr.pos.y - playerCenterY) < playerHitH) {
         hitSomething = true;
         hurtBorja(pr.vel.clone().normalize(), '💥 ¡Te dio un disparo rival!');
       }
@@ -1449,6 +1518,7 @@ function updateWorldItems(dt, time) {
             sound.playStomp();
             spawnParticles(en.pos.clone().add(new THREE.Vector3(0, 1, 0)), 0xf97316, 16, 5);
             if (en.type === 'captain') {
+              state.cameraShake = 0.35;
               state.portalUnlocked = true;
               if (portalMesh) {
                 portalMesh.visible = true;
@@ -1567,9 +1637,13 @@ function updateCamera(dt, time) {
   }
 
   const curLvl = LEVELS[state.levelIndex];
+  if (state.cameraShake > 0) state.cameraShake = Math.max(0, state.cameraShake - dt);
+  const shakeX = state.cameraShake > 0 ? (Math.random() - 0.5) * state.cameraShake * 0.9 : 0;
+  const shakeY = state.cameraShake > 0 ? (Math.random() - 0.5) * state.cameraShake * 0.9 : 0;
+
   if (curLvl?.mode === 'metalslug') {
-    const idealX = player.pos.x + 3.8;
-    const idealY = player.pos.y + 4.8;
+    const idealX = player.pos.x + 3.8 + shakeX;
+    const idealY = player.pos.y + 4.8 + shakeY;
     const idealZ = 15.2;
     const smooth = 1 - Math.exp(-9 * dt);
     camera.position.x += (idealX - camera.position.x) * smooth;
