@@ -5,9 +5,9 @@ export const LEVELS = [
     subtitle: 'Noche Electoral · Borja está desconcertado',
     heroTheme: 'neutral',
     introJoke: 'politics',
-    skyColor: 0x1e293b,
-    fogColor: 0x334155,
-    ambientColor: 0xf8fafc,
+    skyColor: 0x38bdf8,
+    fogColor: 0xbae6fd,
+    ambientColor: 0xffffff,
     hazardPlaneY: null,
     spawn: [0, 2.2, 0],
     platforms: [

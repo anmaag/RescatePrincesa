@@ -1,8 +1,13 @@
 import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { getHDRI, preloadAssets } from './assets.js?v=13';
 import { sound } from './audio.js?v=11';
 import { Controls } from './controls.js?v=11';
 import { getJoke } from './jokes.js?v=11';
-import { LEVELS } from './levels.js?v=11';
+import { LEVELS } from './levels.js?v=13';
 import {
   createBouncePad,
   createCastleTower,
@@ -18,7 +23,7 @@ import {
   createPrincess,
   createRoyalBed,
   setHeroTheme,
-} from './models.js?v=12';
+} from './models.js?v=13';
 import {
   createEnvironmentMap,
   createSkyDecor,
@@ -92,6 +97,18 @@ scene.add(dirLight.target);
 const rimLight = new THREE.DirectionalLight(0xbae6fd, 0.52);
 rimLight.position.set(-16, 14, -22);
 scene.add(rimLight);
+
+// Post-procesado PBR con Bloom sutil y tone mapping final
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+const bloomPass = new UnrealBloomPass(
+  new THREE.Vector2(window.innerWidth, window.innerHeight),
+  0.24,
+  0.42,
+  0.88
+);
+composer.addPass(bloomPass);
+composer.addPass(new OutputPass());
 
 // Controles
 const controls = new Controls({
@@ -253,16 +270,27 @@ function loadLevel(index) {
   state.cameraYaw = 0;
 
   const lvl = LEVELS[index];
-  scene.background = new THREE.Color(lvl.skyColor);
-  scene.fog = new THREE.Fog(lvl.fogColor, 48, 145);
+  const hdriKey = lvl.id <= 2 ? 'day' : lvl.id <= 4 ? 'sunset' : 'night';
+  const hdri = getHDRI(hdriKey);
+  if (hdri) {
+    scene.background = hdri;
+    scene.environment = hdri;
+    scene.backgroundBlurriness = 0.025;
+    scene.environmentIntensity = lvl.id <= 2 ? 1.0 : lvl.id <= 4 ? 0.92 : 0.72;
+  } else {
+    scene.background = new THREE.Color(lvl.skyColor);
+  }
+  scene.fog = new THREE.Fog(lvl.fogColor, 62, 165);
   hemiLight.color.setHex(lvl.ambientColor);
 
   worldGroup = new THREE.Group();
   scene.add(worldGroup);
 
-  // Cielo con degradado atmosférico, sol/luna y nubes 3D
-  const skyDome = createSkyDome(lvl.id, lvl.skyColor, lvl.fogColor);
-  worldGroup.add(skyDome);
+  // Fallback sky dome only if HDRI failed to load
+  if (!hdri) {
+    const skyDome = createSkyDome(lvl.id, lvl.skyColor, lvl.fogColor);
+    worldGroup.add(skyDome);
+  }
   skyDecor = createSkyDecor(lvl.id);
   worldGroup.add(skyDecor);
 
@@ -837,6 +865,16 @@ function updatePlayer(dt) {
   }
 
   const speedHoriz = Math.hypot(player.vel.x, player.vel.z);
+  if (heroMesh.userData.anim) {
+    heroMesh.userData.anim.update(dt);
+    if (!player.grounded) {
+      heroMesh.userData.anim.play('jump', 0.12);
+    } else if (speedHoriz > 0.6) {
+      heroMesh.userData.anim.play('run', 0.15);
+    } else {
+      heroMesh.userData.anim.play('idle', 0.18);
+    }
+  }
   if (player.grounded && speedHoriz > 0.6) {
     player.walkPhase += dt * speedHoriz * 1.6;
     const swing = Math.sin(player.walkPhase) * 0.55;
@@ -977,6 +1015,9 @@ function updateWorldItems(dt, time) {
     en.mesh.visible = en.hurtTimer <= 0 || Math.floor(en.hurtTimer * 18) % 2 === 0;
 
     // Animación de marcha
+    if (en.mesh.userData.anim) {
+      en.mesh.userData.anim.update(dt);
+    }
     const walk = Math.sin(time * en.speed * 3) * 0.45;
     en.mesh.userData.leftLeg.rotation.x = walk;
     en.mesh.userData.rightLeg.rotation.x = -walk;
@@ -1042,6 +1083,7 @@ function updateWorldItems(dt, time) {
       modalLevelClear.showModal();
     }
   } else if (princessMesh) {
+    if (princessMesh.userData.anim) princessMesh.userData.anim.update(dt);
     princessMesh.userData.heart.rotation.y += dt * 2.2;
     princessMesh.userData.heart.position.y = 2.35 + Math.sin(time * 3.5) * 0.14;
     princessMesh.userData.leftArm.rotation.z = 0.6 + Math.sin(time * 5) * 0.25;
@@ -1170,6 +1212,14 @@ function animate(now) {
     updateCamera(dt, time);
   } else if (state.mode === 'victory') {
     state.victoryTimer += dt;
+    if (heroMesh?.userData?.anim) {
+      heroMesh.userData.anim.play('cheer', 0.18);
+      heroMesh.userData.anim.update(dt);
+    }
+    if (princessMesh?.userData?.anim) {
+      princessMesh.userData.anim.play('cheer', 0.18);
+      princessMesh.userData.anim.update(dt);
+    }
     if (royalBedMesh?.userData?.blanket) {
       royalBedMesh.userData.blanket.position.y = 0.82 + Math.abs(Math.sin(time * 8)) * 0.08;
       royalBedMesh.userData.blanket.rotation.z = Math.sin(time * 7) * 0.035;
@@ -1219,13 +1269,14 @@ function animate(now) {
     }
   }
 
-  renderer.render(scene, camera);
+  composer.render();
 }
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
   renderer.setSize(window.innerWidth, window.innerHeight);
+  composer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // Registro PWA del Service Worker
@@ -1245,13 +1296,30 @@ window.addEventListener('unhandledrejection', (e) => {
   showToast(`⚠️ Error: ${e.reason?.message || e.reason}`, 6.0);
 });
 
-// Arranque inicial (o acceso directo a la escena final ?escena=final)
+// Arranque inicial con precarga de modelos .glb, cielos HDRI y texturas PBR
 const params = new URLSearchParams(window.location.search);
-if (params.get('escena') === 'final') {
-  loadLevel(LEVELS.length - 1);
-  triggerVictoryCutscene();
-} else {
-  loadLevel(0);
-  modalStart.showModal();
+async function boot() {
+  if (btnStartPlay) {
+    btnStartPlay.disabled = true;
+    btnStartPlay.textContent = 'Cargando mundo 3D…';
+  }
+  await preloadAssets((done, total) => {
+    if (btnStartPlay) {
+      btnStartPlay.textContent = `Cargando mundo 3D (${Math.round((done / total) * 100)}%)…`;
+    }
+  });
+  if (btnStartPlay) {
+    btnStartPlay.disabled = false;
+    btnStartPlay.textContent = '¡Jugar con Borja!';
+  }
+
+  if (params.get('escena') === 'final') {
+    loadLevel(LEVELS.length - 1);
+    triggerVictoryCutscene();
+  } else {
+    loadLevel(0);
+    modalStart.showModal();
+  }
+  requestAnimationFrame(animate);
 }
-requestAnimationFrame(animate);
+boot();

@@ -1,7 +1,44 @@
 import * as THREE from 'three';
+import { createAnimController, getModel, getPBRSet } from './assets.js?v=13';
 import { getTexture, getTextureSet } from './textures.js?v=12';
 
 const jerseyTextureCache = new Map();
+
+function normalizeGLB(root, targetHeight = 1.85) {
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  box.getSize(size);
+  box.getCenter(center);
+  const scale = size.y > 0.001 ? targetHeight / size.y : 1;
+  root.scale.multiplyScalar(scale);
+  root.position.set(-center.x * scale, -box.min.y * scale, -center.z * scale);
+  root.traverse((obj) => {
+    if (obj.isMesh) {
+      obj.castShadow = true;
+      obj.receiveShadow = true;
+      if (obj.material) {
+        obj.material = obj.material.clone();
+      }
+    }
+  });
+  return root;
+}
+
+function clonePBRRepeat(pbr, rx, ry) {
+  const map = pbr.map.clone();
+  const normalMap = pbr.normalMap.clone();
+  const roughnessMap = pbr.roughnessMap.clone();
+  for (const t of [map, normalMap, roughnessMap]) {
+    t.wrapS = THREE.RepeatWrapping;
+    t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(rx, ry);
+    t.needsUpdate = true;
+  }
+  map.colorSpace = THREE.SRGBColorSpace;
+  return { map, normalMap, roughnessMap };
+}
 
 function createRoundedRectShape(w, h, r) {
   const hw = w / 2;
@@ -241,20 +278,46 @@ export function createPlatform(pDef, levelId = 1) {
   const topSet = getTextureSet(topTexName);
   const baseSet = getTextureSet(baseTexName);
 
+  // Map to real photographic Poly Haven PBR sets when loaded
+  const pbrMapName = {
+    grass: 'grass',
+    marble: 'marble',
+    wood: 'wood',
+    castleStone: 'cobble',
+    stone: 'cobble',
+    rock: 'rock',
+  };
+  const topPBR = !isGoalGold && pbrMapName[topTexName] ? getPBRSet(pbrMapName[topTexName]) : null;
+  const basePBR = pbrMapName[baseTexName] ? getPBRSet(pbrMapName[baseTexName]) : null;
+  const rxTop = Math.max(1, w / 4.2);
+  const ryTop = Math.max(1, dLen / 4.2);
+  const topPhoto = topPBR ? clonePBRRepeat(topPBR, rxTop, ryTop) : null;
+  const basePhoto = basePBR ? clonePBRRepeat(basePBR, rxTop, Math.max(1, h / 2.2)) : null;
+
   // Sculpted beveled top deck — EXACT top surface sits at y = +h / 2
   const deckH = Math.min(0.46, h * 0.42);
   const bevel = Math.min(0.11, deckH * 0.28);
   const radius = Math.min(0.65, Math.min(w, dLen) * 0.16);
   const topGeo = createRoundedBoxGeometry(w + 0.14, deckH, dLen + 0.14, radius, bevel);
 
-  const topMat = new THREE.MeshStandardMaterial({
-    map: topSet.map,
-    bumpMap: topSet.bumpMap,
-    bumpScale: topTexName === 'grass' ? 0.08 : 0.045,
-    color: isGoalGold ? 0xfef08a : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.35),
-    roughness: isGoalGold ? 0.25 : topTexName === 'marble' ? 0.28 : 0.72,
-    metalness: isGoalGold ? 0.65 : topTexName === 'marble' ? 0.08 : 0.04,
-  });
+  const topMat = topPhoto
+    ? new THREE.MeshStandardMaterial({
+        map: topPhoto.map,
+        normalMap: topPhoto.normalMap,
+        normalScale: new THREE.Vector2(0.85, 0.85),
+        roughnessMap: topPhoto.roughnessMap,
+        color: topTexName === 'pitch' ? 0x4ade80 : topTexName === 'grass' ? 0xa3e635 : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.58),
+        roughness: topTexName === 'marble' ? 0.35 : 0.85,
+        metalness: topTexName === 'marble' ? 0.08 : 0.02,
+      })
+    : new THREE.MeshStandardMaterial({
+        map: topSet.map,
+        bumpMap: topSet.bumpMap,
+        bumpScale: topTexName === 'grass' ? 0.08 : 0.045,
+        color: isGoalGold ? 0xfef08a : new THREE.Color(pDef.topColor).lerp(new THREE.Color(0xffffff), 0.35),
+        roughness: isGoalGold ? 0.22 : topTexName === 'marble' ? 0.28 : 0.72,
+        metalness: isGoalGold ? 0.72 : topTexName === 'marble' ? 0.08 : 0.04,
+      });
 
   if (topSet.emissiveMap && levelId === 4) {
     topMat.emissive = new THREE.Color(pDef.topColor === 0xf97316 ? 0xf97316 : 0xea580c);
@@ -270,14 +333,24 @@ export function createPlatform(pDef, levelId = 1) {
 
   // Sculpted tapered rock/pedestal underside (no sharp Minecraft cube!)
   const bodyH = Math.max(0.45, h - deckH * 0.65);
-  const bodyMat = new THREE.MeshStandardMaterial({
-    map: baseSet.map,
-    bumpMap: baseSet.bumpMap,
-    bumpScale: 0.08,
-    color: new THREE.Color(pDef.color).lerp(new THREE.Color(0xffffff), 0.25),
-    roughness: 0.86,
-    metalness: 0.05,
-  });
+  const bodyMat = basePhoto
+    ? new THREE.MeshStandardMaterial({
+        map: basePhoto.map,
+        normalMap: basePhoto.normalMap,
+        normalScale: new THREE.Vector2(1.0, 1.0),
+        roughnessMap: basePhoto.roughnessMap,
+        color: new THREE.Color(pDef.color).lerp(new THREE.Color(0xffffff), 0.48),
+        roughness: 0.92,
+        metalness: 0.04,
+      })
+    : new THREE.MeshStandardMaterial({
+        map: baseSet.map,
+        bumpMap: baseSet.bumpMap,
+        bumpScale: 0.08,
+        color: new THREE.Color(pDef.color).lerp(new THREE.Color(0xffffff), 0.25),
+        roughness: 0.86,
+        metalness: 0.05,
+      });
 
   if (isMoving) {
     // Sleek glowing hover-ring rim on moving platforms
@@ -344,6 +417,78 @@ export function createPlatform(pDef, levelId = 1) {
 
 export function createHero() {
   const group = new THREE.Group();
+  const glb = getModel('hero_borja');
+
+  if (glb) {
+    const body = new THREE.Group();
+    const model = normalizeGLB(glb.scene, 1.9);
+    body.add(model);
+    group.add(body);
+
+    const anim = createAnimController(model, glb.animations);
+    anim.play('idle', 0.05);
+
+    const tintMats = [];
+    model.traverse((obj) => {
+      if (obj.isMesh && obj.material && !tintMats.includes(obj.material)) {
+        tintMats.push(obj.material);
+      }
+    });
+
+    // Capa sutil con color político de Borja
+    const capeMat = new THREE.MeshStandardMaterial({
+      color: 0xe2e8f0,
+      roughness: 0.6,
+      side: THREE.DoubleSide,
+    });
+    const cape = new THREE.Mesh(new THREE.PlaneGeometry(0.56, 0.78, 4, 6), capeMat);
+    cape.position.set(0, 1.05, -0.34);
+    cape.rotation.x = 0.22;
+    cape.castShadow = true;
+    body.add(cape);
+
+    // Lata de Coca-Cola brillante y Marlboro flotando junto a Borja
+    const colaCan = new THREE.Mesh(
+      createCanProfileGeometry(0.085, 0.26),
+      new THREE.MeshStandardMaterial({ map: getTexture('colaCan'), metalness: 0.62, roughness: 0.2 })
+    );
+    colaCan.position.set(-0.48, 0.92, 0.22);
+    colaCan.rotation.z = 0.18;
+    body.add(colaCan);
+
+    const cig = new THREE.Group();
+    const cigPaper = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.018, 0.018, 0.16, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.55 })
+    );
+    cigPaper.position.y = 0.08;
+    const ember = new THREE.Mesh(
+      new THREE.SphereGeometry(0.024, 8, 8),
+      new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.8 })
+    );
+    ember.position.y = 0.17;
+    cig.add(cigPaper, ember);
+    cig.rotation.x = Math.PI / 2;
+    cig.position.set(0.12, 1.38, 0.34);
+    body.add(cig);
+
+    const dummyPivot = { rotation: { x: 0, y: 0, z: 0 } };
+    group.userData = {
+      body,
+      anim,
+      isGLB: true,
+      tintMats,
+      leftLeg: dummyPivot,
+      rightLeg: dummyPivot,
+      leftArm: dummyPivot,
+      rightArm: dummyPivot,
+      cape,
+      torsoMat: capeMat,
+      capeMat,
+    };
+    return group;
+  }
+
   const fabricBump = getTexture('fabricBump');
 
   const whiteMat = new THREE.MeshStandardMaterial({
@@ -577,22 +722,66 @@ export function createHero() {
 }
 
 export function setHeroTheme(heroMesh, theme = 'neutral') {
-  if (!heroMesh?.userData?.torsoMat || !heroMesh?.userData?.capeMat) return;
-  const { torsoMat, capeMat } = heroMesh.userData;
-  if (theme === 'green') {
-    torsoMat.color.setHex(0x16a34a);
-    capeMat.color.setHex(0x15803d);
-  } else if (theme === 'red') {
-    torsoMat.color.setHex(0xdc2626);
-    capeMat.color.setHex(0x991b1b);
-  } else {
-    torsoMat.color.setHex(0xe2e8f0);
-    capeMat.color.setHex(0x64748b);
+  if (!heroMesh?.userData) return;
+  const { torsoMat, capeMat, isGLB, tintMats } = heroMesh.userData;
+  const tintHex = theme === 'green' ? 0x22c55e : theme === 'red' ? 0xef4444 : 0xe2e8f0;
+  const capeHex = theme === 'green' ? 0x15803d : theme === 'red' ? 0x991b1b : 0x64748b;
+
+  if (torsoMat) torsoMat.color.setHex(tintHex);
+  if (capeMat) capeMat.color.setHex(capeHex);
+
+  if (isGLB && Array.isArray(tintMats)) {
+    const subtleTint = new THREE.Color(theme === 'green' ? 0x86efac : theme === 'red' ? 0xfca5a5 : 0xffffff);
+    for (const m of tintMats) {
+      if (m.color) m.color.copy(subtleTint);
+    }
   }
 }
 
 export function createPrincess() {
   const group = new THREE.Group();
+  const glb = getModel('princess_angelina');
+  if (glb) {
+    const model = normalizeGLB(glb.scene, 1.9);
+    model.traverse((obj) => {
+      if (obj.isMesh && obj.material?.color) {
+        obj.material.color.lerp(new THREE.Color(0xf472b6), 0.35);
+      }
+    });
+    group.add(model);
+
+    const anim = createAnimController(model, glb.animations);
+    anim.play('cheer', 0.1);
+
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.18 });
+    const crown = new THREE.Group();
+    crown.position.y = 1.88;
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.12, 16), goldMat);
+    crown.add(band);
+    for (let i = 0; i < 5; i++) {
+      const a = (i / 5) * Math.PI * 2;
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 8), goldMat);
+      spike.position.set(Math.cos(a) * 0.16, 0.11, Math.sin(a) * 0.16);
+      crown.add(spike);
+    }
+    group.add(crown);
+
+    const heart = new THREE.Mesh(
+      createHeartGeometry(0.48),
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.9, roughness: 0.2 })
+    );
+    heart.position.y = 2.45;
+    group.add(heart);
+
+    const tag = createNameTag('👑 Angelina', 'rgba(190, 24, 93, 0.92)', '#fef08a');
+    tag.position.y = 2.98;
+    group.add(tag);
+
+    const dummyPivot = { rotation: { x: 0, y: 0, z: 0 } };
+    group.userData = { anim, isGLB: true, leftArm: dummyPivot, rightArm: dummyPivot, heart };
+    return group;
+  }
+
   const fabricBump = getTexture('fabricBump');
 
   const dressMat = new THREE.MeshStandardMaterial({
@@ -717,10 +906,68 @@ export function createPrincess() {
 
 export function createEnemy(type = 'fan') {
   const group = new THREE.Group();
-  const isMonster = type === 'monster' || type === 'flick';
   const isBoss = type === 'lluis' || type === 'andres' || type === 'flick';
-
   const scale = type === 'flick' ? 1.55 : isBoss ? 1.32 : 1.0;
+
+  const modelKey =
+    type === 'flick' ? 'boss_flick' : type === 'monster' ? 'enemy_monster' : 'enemy_fan';
+  const glb = getModel(modelKey);
+
+  if (glb) {
+    const model = normalizeGLB(glb.scene, 1.85);
+    const tintHex =
+      type === 'lluis' ? 0x4ade80 : type === 'andres' ? 0x60a5fa : type === 'flick' ? 0xc084fc : 0xf472b6;
+    model.traverse((obj) => {
+      if (obj.isMesh && obj.material?.color) {
+        obj.material.color.lerp(new THREE.Color(tintHex), 0.22);
+      }
+    });
+    group.add(model);
+
+    const anim = createAnimController(model, glb.animations);
+    anim.play('run', 0.1);
+
+    // Anillo azulgrana en el suelo para identificar claramente al rival del Barça
+    const ring = new THREE.Mesh(
+      new THREE.TorusGeometry(0.56, 0.045, 8, 24),
+      new THREE.MeshStandardMaterial({
+        color: type === 'lluis' ? 0x22c55e : type === 'flick' ? 0xa855f7 : 0x004d98,
+        emissive: type === 'lluis' ? 0x15803d : type === 'flick' ? 0x7e22ce : 0xa50044,
+        emissiveIntensity: 0.75,
+      })
+    );
+    ring.rotation.x = Math.PI / 2;
+    ring.position.y = 0.05;
+    group.add(ring);
+
+    if (type === 'lluis') {
+      const shaft = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.026, 0.026, 1.2, 10),
+        new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.85, roughness: 0.18 })
+      );
+      shaft.position.set(0.56, 0.56, 0.26);
+      shaft.rotation.x = 0.42;
+      group.add(shaft);
+      const tag = createNameTag('⛳ Lluis (BOX)', 'rgba(21, 128, 61, 0.94)', '#fde047');
+      tag.position.y = 2.3;
+      group.add(tag);
+    } else if (type === 'andres') {
+      const tag = createNameTag('😈 Andrés', 'rgba(0, 77, 152, 0.92)', '#fde047');
+      tag.position.y = 2.3;
+      group.add(tag);
+    } else if (type === 'flick') {
+      const tag = createNameTag('💀 Hansi Flick', 'rgba(127, 29, 29, 0.95)', '#fef08a');
+      tag.position.y = 2.45;
+      group.add(tag);
+    }
+
+    group.scale.setScalar(scale);
+    const dummyPivot = { rotation: { x: 0, y: 0, z: 0 } };
+    group.userData = { anim, isGLB: true, leftLeg: dummyPivot, rightLeg: dummyPivot, leftArm: dummyPivot, rightArm: dummyPivot, baseScale: scale };
+    return group;
+  }
+
+  const isMonster = type === 'monster' || type === 'flick';
   const numberMap = { fan: '12', monster: '66', lluis: '10', andres: '9', flick: '1' };
   const jerseyTex = createBarcaJerseyTexture(numberMap[type] || '10');
   const jerseyMat = new THREE.MeshStandardMaterial({
@@ -1162,6 +1409,14 @@ export function createRoyalBed() {
   const woodSet = getTextureSet('wood');
   const fabricBump = getTexture('fabricBump');
 
+  const bedGLB = getModel('bed_royal');
+  if (bedGLB) {
+    const model = normalizeGLB(bedGLB.scene, 1.55);
+    model.scale.multiplyScalar(1.35);
+    model.position.y = 0;
+    group.add(model);
+  }
+
   const woodMat = new THREE.MeshStandardMaterial({
     map: woodSet.map,
     bumpMap: woodSet.bumpMap,
@@ -1174,43 +1429,42 @@ export function createRoyalBed() {
   const velvetMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.5, bumpMap: fabricBump, bumpScale: 0.025 });
   const pillowMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.55 });
 
-  // Base redondeada de la cama
-  const frame = new THREE.Mesh(createRoundedBoxGeometry(3.25, 0.44, 3.65, 0.22, 0.06), woodMat);
-  frame.position.y = 0.22;
-  frame.castShadow = true;
-  frame.receiveShadow = true;
-  group.add(frame);
+  // Base redondeada de la cama (solo si no se cargó bed_royal.glb)
+  if (!bedGLB) {
+    const frame = new THREE.Mesh(createRoundedBoxGeometry(3.25, 0.44, 3.65, 0.22, 0.06), woodMat);
+    frame.position.y = 0.22;
+    frame.castShadow = true;
+    frame.receiveShadow = true;
+    group.add(frame);
 
-  const mattress = new THREE.Mesh(createRoundedBoxGeometry(2.96, 0.36, 3.36, 0.2, 0.08), mattressMat);
-  mattress.position.y = 0.56;
-  mattress.receiveShadow = true;
-  group.add(mattress);
+    const mattress = new THREE.Mesh(createRoundedBoxGeometry(2.96, 0.36, 3.36, 0.2, 0.08), mattressMat);
+    mattress.position.y = 0.56;
+    mattress.receiveShadow = true;
+    group.add(mattress);
 
-  // Cabecero real tallado con corona dorada
-  const headboard = new THREE.Mesh(createRoundedBoxGeometry(3.2, 1.82, 0.26, 0.18, 0.05), woodMat);
-  headboard.position.set(0, 1.05, -1.72);
-  headboard.castShadow = true;
-  group.add(headboard);
+    const headboard = new THREE.Mesh(createRoundedBoxGeometry(3.2, 1.82, 0.26, 0.18, 0.05), woodMat);
+    headboard.position.set(0, 1.05, -1.72);
+    headboard.castShadow = true;
+    group.add(headboard);
 
-  const crownBar = new THREE.Mesh(createRoundedBoxGeometry(3.38, 0.2, 0.32, 0.08, 0.04), goldMat);
-  crownBar.position.set(0, 1.98, -1.72);
-  group.add(crownBar);
+    const crownBar = new THREE.Mesh(createRoundedBoxGeometry(3.38, 0.2, 0.32, 0.08, 0.04), goldMat);
+    crownBar.position.set(0, 1.98, -1.72);
+    group.add(crownBar);
 
+    const pillowGeo = createRoundedBoxGeometry(1.1, 0.24, 0.65, 0.14, 0.08);
+    const pillowL = new THREE.Mesh(pillowGeo, pillowMat);
+    pillowL.position.set(-0.7, 0.84, -1.18);
+    const pillowR = new THREE.Mesh(pillowGeo, pillowMat);
+    pillowR.position.set(0.7, 0.84, -1.18);
+    group.add(pillowL, pillowR);
+  }
   // Corazón 3D real sobre el cabecero
   const heart = new THREE.Mesh(
     createHeartGeometry(0.75),
-    new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.72, roughness: 0.22 })
+    new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.9, roughness: 0.22 })
   );
   heart.position.set(0, 2.48, -1.72);
   group.add(heart);
-
-  // Almohadas esponjosas
-  const pillowGeo = createRoundedBoxGeometry(1.1, 0.24, 0.65, 0.14, 0.08);
-  const pillowL = new THREE.Mesh(pillowGeo, pillowMat);
-  pillowL.position.set(-0.7, 0.84, -1.18);
-  const pillowR = new THREE.Mesh(pillowGeo, pillowMat);
-  pillowR.position.set(0.7, 0.84, -1.18);
-  group.add(pillowL, pillowR);
 
   // Edredón carmesí acolchado animado
   const blanket = new THREE.Mesh(createRoundedBoxGeometry(3.02, 0.34, 2.2, 0.2, 0.09), velvetMat);
@@ -1293,6 +1547,17 @@ export function createDecoration(type = 'tree') {
       group.add(p);
     }
   } else if (type === 'torch') {
+    const torchGLB = getModel('torch');
+    if (torchGLB) {
+      group.add(normalizeGLB(torchGLB.scene, 1.9));
+      const glow = new THREE.Mesh(
+        new THREE.SphereGeometry(0.18, 10, 8),
+        new THREE.MeshStandardMaterial({ color: 0xfb923c, emissive: 0xea580c, emissiveIntensity: 1.8 })
+      );
+      glow.position.y = 1.85;
+      group.add(glow);
+      return group;
+    }
     const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.35 });
     const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.14, 1.52, 10), metalMat);
     post.position.y = 0.76;
@@ -1326,6 +1591,11 @@ export function createDecoration(type = 'tree') {
     paper.rotation.x = 0.15;
     group.add(box, slot, paper);
   } else if (type === 'pillar') {
+    const pillarGLB = getModel('pillar');
+    if (pillarGLB) {
+      group.add(normalizeGLB(pillarGLB.scene, 3.4));
+      return group;
+    }
     const marbleSet = getTextureSet('marble');
     const colMat = new THREE.MeshStandardMaterial({ map: marbleSet.map, bumpMap: marbleSet.bumpMap, bumpScale: 0.03, roughness: 0.38 });
     const col = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.42, 3.2, 20), colMat);
