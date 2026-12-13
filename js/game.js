@@ -6,7 +6,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { getHDRI, preloadAssets } from './assets.js?v=14';
 import { sound } from './audio.js?v=11';
 import { Controls } from './controls.js?v=11';
-import { getJoke } from './jokes.js?v=14';
+import { getJoke } from './jokes.js?v=15';
 import { LEVELS } from './levels.js?v=14';
 import {
   createAmbientDust,
@@ -1173,7 +1173,7 @@ function triggerVictoryCutscene() {
   showCutsceneLine(
     '😏 Borja dice:',
     '¡Angelina! He vencido a Lluis, a Andrés y al fútbol de Hansi Flick… ¡quítate la corona que esta noche dormimos poco! 😘🔥',
-    2.5
+    3.1
   );
   spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xf43f5e, 28, 6);
   spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xfacc15, 24, 6);
@@ -1275,32 +1275,85 @@ function animate(now) {
       princessMesh.userData.anim.update(dt);
     }
     if (royalBedMesh?.userData?.blanket) {
-      royalBedMesh.userData.blanket.position.y = 0.82 + Math.abs(Math.sin(time * 8)) * 0.08;
-      royalBedMesh.userData.blanket.rotation.z = Math.sin(time * 7) * 0.035;
-      royalBedMesh.userData.heart.rotation.y += dt * 2.5;
+      const lively = state.victoryBeat >= 4 ? 1.8 : 1.0;
+      royalBedMesh.userData.blanket.position.y = 0.82 + Math.abs(Math.sin(time * (7.5 + lively * 1.6))) * (0.08 * lively);
+      royalBedMesh.userData.blanket.rotation.z = Math.sin(time * (6.5 + lively * 1.4)) * (0.035 * lively);
+      royalBedMesh.userData.heart.rotation.y += dt * (2.5 + lively * 0.8);
     }
-    if (state.victoryBeat === 0 && state.victoryTimer >= 2.4) {
+    if (state.victoryBeat === 0 && state.victoryTimer >= 3.0) {
       state.victoryBeat = 1;
       showCutsceneLine(
         '💋 Angelina responde:',
-        '¡Por fin, Borja! Ya tengo tu Coca-Cola fría, champán y la cama lista… ¡cierra la puerta de la torre y ven aquí! 💋🍷',
-        2.5
+        '¡Por fin, Borja! Ya tengo tu Coca-Cola fría, champán y las sábanas calientes… ¡echa el pestillo de la torre y ven aquí! 💋🍷',
+        3.1
       );
       if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 18, 5);
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 20, 5);
       }
-    } else if (state.victoryBeat === 1 && state.victoryTimer >= 4.8) {
+    } else if (state.victoryBeat === 1 && state.victoryTimer >= 6.0) {
       state.victoryBeat = 2;
       showCutsceneLine(
+        '💋 Angelina responde:',
+        'Eso sí, pirata… ¡más te vale no equivocarte de nombre y llamarme Zendaya cuando apaguemos las velas! 😏🔥',
+        3.1
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfb7185, 18, 5);
+      }
+    } else if (state.victoryBeat === 2 && state.victoryTimer >= 9.0) {
+      state.victoryBeat = 3;
+      showCutsceneLine(
         '😏 Borja dice:',
-        '¡Apaguen los focos del estadio! Esta prórroga se juega en la alcoba real… 😏❤️🚬',
-        2.5
+        'Tranquila, princesa… hoy tú eres la titular indiscutible, aunque si se suma Zendaya montamos un equipo sin VAR ni fuera de juego. 😜⚽🔥',
+        3.1
       );
       if (princessMesh) {
         spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfacc15, 22, 6);
       }
-    } else if (state.victoryBeat === 2 && state.victoryTimer >= 7.2) {
-      state.victoryBeat = 3;
+    } else if (state.victoryBeat === 3 && state.victoryTimer >= 12.0) {
+      state.victoryBeat = 4;
+      showCutsceneLine(
+        '💋 Angelina responde:',
+        '¡Mucho hablar con tu Marlboro y tu Coca-Cola! Demuéstrame ahora si ese aguante es de campeón o puro cuento. 😘🛏️',
+        3.1
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 24, 6);
+      }
+    } else if (state.victoryBeat === 4 && state.victoryTimer >= 15.0) {
+      state.victoryBeat = 5;
+      showCutsceneLine(
+        '😏 Borja dice:',
+        '¡Apaguen los focos del estadio! Esta prórroga se juega cuerpo a cuerpo bajo las sábanas carmesí… 😏❤️🚬',
+        3.1
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.7, 0.5)), 0xfacc15, 26, 6);
+      }
+    } else if (state.victoryBeat === 5 && state.victoryTimer >= 18.0) {
+      state.victoryBeat = 6;
+      showCutsceneLine(
+        '💋 Angelina responde:',
+        'Cuelga el cartel de "no molestar" hasta mañana a mediodía… ¡porque esta noche no nos salva ni la campana! 💋🔥',
+        3.1
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 24, 6);
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfacc15, 20, 6);
+      }
+    } else if (state.victoryBeat === 6 && state.victoryTimer >= 21.0) {
+      state.victoryBeat = 7;
+      showCutsceneLine(
+        '😏 Borja dice:',
+        '¡Que tiemble el colchón real! Y que Zendaya vaya reservando palco VIP para el partido de vuelta… 👑🔥😘',
+        3.4
+      );
+      if (princessMesh) {
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.8, 0.5)), 0xfacc15, 32, 7);
+        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.8, 0.5)), 0xf43f5e, 28, 7);
+      }
+    } else if (state.victoryBeat === 7 && state.victoryTimer >= 24.5) {
+      state.victoryBeat = 8;
       const totalSecs = Math.round(state.totalTime);
       victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
       modalVictory.showModal();

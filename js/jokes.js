@@ -28,6 +28,11 @@ const JOKES = {
     'A falta de balón de oro, me conformo con dos buenas razones para subir a ver a Angelina. 🏆🔥',
     'En política cambio de chaqueta si hace falta, pero en la cama con Angelina soy fiel al juego ofensivo. 🔴🟢😜',
     'Que alguien avise a los bomberos, porque cuando junte la brasa del Marlboro con Angelina va a arder el reino. 🚒🔥',
+    'Angelina es mi reina en la torre, pero si llama Zendaya al móvil… ¡aquí hace falta una cama de cuatro plazas! 👑📱🔥',
+    'Me dicen que elija entre Angelina y Zendaya… y yo contesto que con dos Coca-Colas frías tengo para las dos. 🥤😏',
+    'Hoy rescatamos a Angelina; si mañana me secuestran a Zendaya, me paso el juego en tiempo récord y sin ropa de armadura. 🏃🔥',
+    'Entre el póster de Zendaya en mi cuarto y Angelina esperándome arriba, tengo más inspiración que un poeta en primavera. 💋✨',
+    'Si Hollywood me llama para hacer de doble con Zendaya, pido que me paguen en sobres y en escenas de cama. 🎬✉️😏',
   ],
   cola: [
     '¡Mmm, Coca-Cola bien fría! Con estas burbujas y un Marlboro después, Angelina no me suelta hasta mañana. 🥤🚬😏',
@@ -38,6 +43,7 @@ const JOKES = {
     '¿Sabes por qué brilla tanto la lata roja? Porque lleva la misma chispa que me enciende Angelina. ✨❤️',
     'Un trago largo y a volar: si Angelina me ve llegar así de acelerado, me abre hasta el balcón. 🚀😘',
     'El secreto de mi resistencia nocturna: 50% Coca-Cola fría, 50% mala intención. 🥤😏',
+    '¡Con este chute de burbujas aguanto una maratón con Angelina y hasta una segunda vuelta si se apunta Zendaya! 🥤🔥😜',
   ],
   pepsi: [
     '¡Puaj, Pepsi! Me has quitado hasta las ganas de quitarme la camiseta delante de Angelina… 🤢💙',
@@ -55,6 +61,7 @@ const JOKES = {
     'Mira cuánto sobre suelto… ¡hoy Angelina no cena menú del día, hoy toca suite con jacuzzi! 🛁😘',
     'Qué gustazo correr en plano: así guardo las rodillas frescas para la prórroga en la alcoba. 😜🔥',
     'Diez sobres y nos vamos: más rápido que un político cuando huele presupuesto nuevo. ✉️💨',
+    'Con los sobres de esta plaza le mando un ramo de rosas a Angelina… y una invitación VIP a Zendaya por si se anima. ✉️🌹😏',
   ],
   race: [
     '¡Pisa a fondo, Borja! Que si no llegas en 45 segundos, Angelina se duerme… ¡y hoy no se duerme! 🏎️🔥',
@@ -63,6 +70,7 @@ const JOKES = {
     'Esquivando defensas a toda pastilla… ¡ni Mbappé en contragolpe corre tanto cuando hay premio en la cama! ⚡⚽',
     '¡Dale gas! Cada segundo que pierdo aquí es un minuto menos de fiesta privada con la princesa. 🏁🔥',
     'Marlboro entre los dientes y pie en la tabla: a esta velocidad llego caliente hasta el portal. 🚬🚀',
+    'Corro más rápido que cuando Zendaya me da "me gusta" a una foto… ¡y Angelina me espera con la bata desatada! 🏁💋',
   ],
   terrace: [
     '¡Por fin en mi salsa! Terraza, Coca-Cola, paquete de Marlboro y cero táctica aburrida de Hansi Flick. 🥤🚬😎',
@@ -71,6 +79,7 @@ const JOKES = {
     'En esta terraza se liga más con un cigarro y una lata fría que con cien discursos de Lluis. 😎🥤',
     'Que no me quiten la tumbona ni el estanco: así da gusto rescatar princesas. 🚬✨',
     'Si alguien pregunta por mí, estoy en la terraza entrenando el levantamiento de vidrio… y lo que surja. 🍻😜',
+    'En esta terraza solo faltan dos cosas: Angelina sentada a mi derecha y Zendaya pidiéndome fuego a mi izquierda. 🚬😘',
   ],
   stadium: [
     'Soy del Barça hasta la médula, pero ver jugar al equipo de Hansi Flick con la defensa en el centro del campo me pone de los nervios… ⚽😤',
@@ -79,6 +88,7 @@ const JOKES = {
     'Qué estadio tan grande y qué pocas ganas de marcar gol tienen hoy… menos mal que el mío lo meto en la torre. 🥅😜',
     'Si me pitas fuera de juego aquí, te enseño lo que es jugar sin reglas cuando apaguemos los focos. 🚩😘',
     'Ni en el Camp Nou hay tanta gente mirando como los focos de este campo… ¡a correr que me esperan! 💡⚽',
+    'El único partido que no me pierdo hoy es la triple alineación soñada: Borja, Angelina y Zendaya sin árbitro. ⚽🔥😏',
   ],
   envelope: [
     '¡Otro sobre bien gordo! Con este fajo, la suite nupcial con Angelina y el cartón de Marlboro están pagados. ✉️🚬😏',
@@ -91,6 +101,8 @@ const JOKES = {
     '¿A quién le amarga un sobre? A mí desde luego no, y a Angelina menos cuando vea el regalo. 🎁🔥',
     'Sube el saldo y sube la temperatura… ¡esta noche no miramos la factura! 💸🥂',
     'Directo al bolsillo interior, pegadito al paquete de Marlboro. ✉️🚬',
+    'Otro sobre al saco: ya me da para la suite con Angelina y para un billete en primera a ver a Zendaya. ✉️✈️💋',
+    'Si sigo así monto un club privado con Coca-Cola gratis y pósters tamaño real de Zendaya en el techo. 🤑🥤😏',
   ],
   stomp: [
     '¡Encima tuyo y sin pedir permiso! Si te gusta que te pisen, haberte quedado en el banquillo de Flick. 😉💥',
@@ -124,11 +136,14 @@ const JOKES = {
     '¡Se acabó tu línea adelantada, Hansi! Esta noche el único que tira desmarques soy yo en la alcoba real. 🛏️⚽',
     'Vuelve a Alemania con tu libreta táctica, que aquí manda el juego alegre y picante de Borja. 📋💥',
     '¡Tres cabezazos y a la lona, míster! Angelina es mía y la fiesta empieza ya. 👑🔥',
+    '¡Game over, Hansi Flick! Borja se lleva la copa, a Angelina a la cama y encima le manda un guiño a Zendaya. 🏆😉',
   ],
   victory: [
     '¡Angelina, por fin juntos! Traigo Coca-Cola fría, un Marlboro para después y muchas ganas de celebrar a puerta cerrada… 😘🔥👑',
     '¡Campeones de la alcoba! Que apagen las cámaras del reino que aquí empieza el verdadero partido sin árbitro. 🛏️💋',
     'Misión cumplida, princesa: el resto de la noche no apto para menores ni para el VAR. 🔥🥂',
+    '¡Apaguen las velas que Borja viene on fire! Y que nadie mencione a Zendaya hasta que salga el sol… o mejor sí. 😏🔥👑',
+    'Colchón real estrenado, Coca-Cola en la mesita y Angelina rendida: solo falta que Zendaya nos aplauda desde el palco. 🛏️💋',
   ],
   politics: [
     '¿Pero quién ha ganado estas elecciones? ¡Ni con tres Coca-Colas y un Marlboro entiendo este pacto! 🤯🚬',
