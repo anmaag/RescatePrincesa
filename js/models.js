@@ -1042,10 +1042,42 @@ export function createSoccerBall(radius = 0.42) {
   return group;
 }
 
+export const DECOR_COLLIDERS = {
+  barrel: { halfX: 0.56, halfZ: 0.56, height: 1.15, solidTop: true },
+  table: { halfX: 0.95, halfZ: 0.72, height: 1.25, solidTop: true },
+  console: { halfX: 0.92, halfZ: 0.58, height: 1.85, solidTop: false },
+  dice: { halfX: 0.62, halfZ: 0.62, height: 1.16, solidTop: true },
+  meeple: { halfX: 0.48, halfZ: 0.48, height: 1.45, solidTop: false },
+  pack: { halfX: 0.45, halfZ: 0.25, height: 1.18, solidTop: true },
+  cola_giant: { halfX: 0.64, halfZ: 0.64, height: 1.75, solidTop: false },
+  pillar: { halfX: 0.56, halfZ: 0.56, height: 3.4, solidTop: false },
+  ballot: { halfX: 0.58, halfZ: 0.58, height: 1.15, solidTop: true },
+  crate: { halfX: 0.78, halfZ: 0.78, height: 1.35, solidTop: true },
+  barricade: { halfX: 0.65, halfZ: 1.55, height: 1.15, solidTop: true },
+  tree: { halfX: 0.45, halfZ: 0.45, height: 2.8, solidTop: false },
+};
+
+export function createProjectile(isEnemy = false) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({
+    color: isEnemy ? 0xef4444 : 0xfacc15,
+    emissive: isEnemy ? 0xdc2626 : 0xf97316,
+    emissiveIntensity: 1.8,
+    roughness: 0.15,
+  });
+  const core = new THREE.Mesh(
+    new THREE.SphereGeometry(isEnemy ? 0.2 : 0.18, 10, 8),
+    mat
+  );
+  if (!isEnemy) core.scale.set(1.5, 0.85, 0.85);
+  group.add(core);
+  return group;
+}
+
 export function createEnemy(type = 'fan') {
   const group = new THREE.Group();
-  const isBoss = type === 'lluis' || type === 'andres' || type === 'flick';
-  const scale = type === 'flick' ? 1.55 : isBoss ? 1.32 : 1.0;
+  const isBoss = type === 'lluis' || type === 'andres' || type === 'flick' || type === 'captain';
+  const scale = type === 'flick' ? 1.55 : type === 'captain' ? 1.42 : isBoss ? 1.32 : 1.0;
 
   // Sombra de contacto suave bajo todos los enemigos
   const contactShadow = new THREE.Mesh(
@@ -1101,7 +1133,7 @@ export function createEnemy(type = 'fan') {
   }
 
   const isMonster = type === 'monster' || type === 'flick';
-  const numberMap = { fan: '12', monster: '66', lluis: '10', andres: '9', flick: '1' };
+  const numberMap = { fan: '12', monster: '66', lluis: '10', andres: '9', flick: '1', captain: '10' };
   const jerseyTex = createBarcaJerseyTexture(numberMap[type] || '10');
   const jerseyMat = new THREE.MeshStandardMaterial({
     map: jerseyTex,
@@ -1285,6 +1317,17 @@ export function createEnemy(type = 'fan') {
   } else if (type === 'andres') {
     const tag = createNameTag('😈 Andrés', 'rgba(0, 77, 152, 0.92)', '#fde047');
     tag.position.y = 2.3;
+    group.add(tag);
+  } else if (type === 'captain') {
+    const band = new THREE.Mesh(
+      new THREE.TorusGeometry(0.14, 0.03, 6, 12),
+      new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 })
+    );
+    band.rotation.x = Math.PI / 2;
+    band.position.set(0.42, 0.96, 0);
+    group.add(band);
+    const tag = createNameTag('⚽ Capitán Culé', 'rgba(153, 27, 27, 0.94)', '#fde047');
+    tag.position.y = 2.35;
     group.add(tag);
   } else if (type === 'flick') {
     const tag = createNameTag('💀 Hansi Flick', 'rgba(127, 29, 29, 0.95)', '#fef08a');
@@ -1902,6 +1945,40 @@ export function createDecoration(type = 'tree') {
     head.position.y = 1.25;
     head.castShadow = true;
     group.add(body, head);
+  } else if (type === 'crate') {
+    const woodSet = getTextureSet('wood');
+    const crateMat = new THREE.MeshStandardMaterial({
+      map: woodSet.map,
+      bumpMap: woodSet.bumpMap,
+      bumpScale: 0.04,
+      color: 0xd97706,
+      roughness: 0.72,
+    });
+    const box = new THREE.Mesh(createRoundedBoxGeometry(1.5, 1.35, 1.5, 0.12, 0.04), crateMat);
+    box.position.y = 0.675;
+    box.castShadow = true;
+    box.receiveShadow = true;
+    const strapMat = new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.75, roughness: 0.3 });
+    const strap1 = new THREE.Mesh(createRoundedBoxGeometry(1.56, 0.14, 1.56, 0.04, 0.01), strapMat);
+    strap1.position.y = 0.25;
+    const strap2 = strap1.clone();
+    strap2.position.y = 1.12;
+    group.add(box, strap1, strap2);
+  } else if (type === 'barricade') {
+    const bagMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.88 });
+    const hazardMat = new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.45 });
+    for (let row = 0; row < 2; row++) {
+      for (let i = -1; i <= 1; i++) {
+        const bag = new THREE.Mesh(createRoundedBoxGeometry(0.9, 0.46, 1.0, 0.18, 0.08), bagMat);
+        bag.position.set(row * 0.06, 0.23 + row * 0.42, i * 0.96);
+        bag.castShadow = true;
+        bag.receiveShadow = true;
+        group.add(bag);
+      }
+    }
+    const bar = new THREE.Mesh(createRoundedBoxGeometry(0.24, 0.18, 3.05, 0.05, 0.02), hazardMat);
+    bar.position.y = 1.06;
+    group.add(bar);
   }
   return group;
 }

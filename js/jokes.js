@@ -58,6 +58,16 @@ const JOKES = {
     'Pepsi caliente y sin sobres: la definición exacta de un lunes por la mañana. 🤢💸',
     'Prefiero tragar humo sin filtro que volver a darle un sorbo a esa cosa azulada. 🚬😒',
   ],
+  metalslug: [
+    '¡Hansi Flick ha mandado a sus matones a mi estanco! Coge el Marlboro, dispara la Coca-Cola y que empiece el Metal Slug. 🔥🚬',
+    '¡Nadie se mete con mi estanco, mis consolas ni con Angelina! ¡Toma ráfaga de burbujas picantes! 🥤💥',
+    '¡A cubierto tras los barriles! Esto es mejor que un tiroteo de película… ¡aunque prefiero rodar escenas de cama con Zendaya o Angelina! 🎬😘',
+    'Heavy Machine Gun no tengo, pero con una Coca-Cola agitada y este Marlboro encendido limpio la calle en dos minutos. 🚬🚀',
+    '¡Menuda banda de culés! Venís a saquear el estanco y os vais a llevar más plomo que un dado de metal. 🎲💥',
+    '¡Salta encima de las cajas y dispara sin piedad, que Angelina está en la furgoneta del fondo! 📦🔥',
+    'Entre tiros y barriles me siento en pleno arcade… ¡solo falta meter cinco duros y ganar una noche con Zendaya! 🕹️💋',
+    '¡Abran paso al estanquero más chulo del reino! Ni los sacos de arena frenan mis ganas de fiesta. 💥😏',
+  ],
   estanco: [
     '¡Bienvenidos al Estanco de Borja! Aquí hay Marlboro, Coca-Cola fría, sobres… ¡y detrás del mostrador tengo todas las consolas! 🚬🎮',
     'Hoy abro el estanco solo para recoger los 10 sobres de la caja y salir disparado a por Angelina. ✉️🔥',

@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=16">
+  <link rel="stylesheet" href="./styles.css?v=17">
 
   <script type="importmap">
     {
@@ -63,9 +63,9 @@
       </div>
 
       <div class="action-buttons">
-        <button id="btn-dash" type="button" class="touch-btn touch-dash" aria-label="Impulso rápido">
-          <span>⚡</span>
-          <small>Impulso</small>
+        <button id="btn-dash" type="button" class="touch-btn touch-dash" aria-label="Impulso o disparo">
+          <span id="btn-dash-icon">⚡</span>
+          <small id="btn-dash-label">Impulso</small>
         </button>
         <button id="btn-jump" type="button" class="touch-btn touch-jump" aria-label="Saltar y doble salto">
           <span>⬆️</span>
@@ -78,11 +78,10 @@
   <!-- Diálogo inicial -->
   <dialog id="modal-start" aria-labelledby="start-title">
     <div class="modal-card">
-      <div class="modal-badge">👑 Aventura 3D · v16</div>
+      <div class="modal-badge">👑 Aventura 3D · v17</div>
       <h1 id="start-title">El Rescate de Angelina</h1>
       <p class="modal-lead">
-        <strong>Borja</strong> (estanquero, friki de los <strong>juegos de mesa</strong>, coleccionista de <strong>todas las consolas</strong>, amante de la <strong>Coca-Cola</strong>, su <strong>Marlboro</strong> y su otra musa <strong>Zendaya</strong>) debe rescatar a la princesa <strong>Angelina</strong> enfrentándose a
-        <strong>Lluis</strong>, <strong>Andrés</strong>, a <strong>Hansi Flick</strong> y a futbolistas del Barça. ¡Recoge <strong>sobres ✉️</strong>, marca goles y supera 8 niveles variados!
+        ¡Hansi Flick ha enviado a sus futbolistas a asaltar el estanco de <strong>Borja</strong> y ha secuestrado a la princesa <strong>Angelina</strong>! Armado con su <strong>Coca-Cola</strong>, su <strong>Marlboro</strong>, su colección de <strong>consolas y juegos de mesa</strong> (y pensando en su otra musa <strong>Zendaya</strong>), Borja abre fuego estilo <strong>Metal Slug</strong> en la calle de su estanco para perseguirlos hasta el castillo.
       </p>
 
       <div class="controls-guide">
@@ -92,7 +91,7 @@
         </div>
         <div>
           <strong>💻 PC / Teclado</strong>
-          <span><kbd>WASD</kbd> o Flechas · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> impulso · <kbd>Q</kbd>/<kbd>E</kbd> cámara · <kbd>P</kbd> pausa.</span>
+          <span><kbd>WASD</kbd> o Flechas · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> / <kbd>F</kbd> impulso o disparo · <kbd>Q</kbd>/<kbd>E</kbd> cámara · <kbd>P</kbd> pausa.</span>
         </div>
       </div>
 
@@ -151,6 +150,7 @@
       <div class="modal-badge success">✨ Portal alcanzado</div>
       <h1 id="clear-title">¡Nivel completado!</h1>
       <p id="clear-stats" class="modal-stats"></p>
+      <p id="clear-story" class="modal-lead"></p>
       <form method="dialog" class="modal-actions stack">
         <button type="submit" value="next" class="btn-primary" autofocus>Siguiente nivel</button>
         <button type="submit" value="restart" class="btn-secondary">Repetir nivel</button>
@@ -175,6 +175,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/game.js?v=16"></script>
+  <script type="module" src="./js/game.js?v=17"></script>
 </body>
 </html>

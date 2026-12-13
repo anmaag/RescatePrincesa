@@ -14,6 +14,7 @@ export class Controls {
 
     this.jumpQueued = false;
     this.dashQueued = false;
+    this.dashHeld = false;
     this.onPause = onPause;
 
     this._bindKeyboard();
@@ -21,9 +22,16 @@ export class Controls {
     this._bindButton(btnJump, () => {
       this.jumpQueued = true;
     });
-    this._bindButton(btnDash, () => {
-      this.dashQueued = true;
-    });
+    this._bindButton(
+      btnDash,
+      () => {
+        this.dashQueued = true;
+        this.dashHeld = true;
+      },
+      () => {
+        this.dashHeld = false;
+      }
+    );
     this._bindCameraDrag(canvas);
   }
 
@@ -35,7 +43,9 @@ export class Controls {
       }
       if (!this.keys.has(code)) {
         if (code === 'Space' || code === 'KeyZ') this.jumpQueued = true;
-        if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyX') this.dashQueued = true;
+        if (code === 'ShiftLeft' || code === 'ShiftRight' || code === 'KeyX' || code === 'KeyF' || code === 'KeyJ') {
+          this.dashQueued = true;
+        }
         if (code === 'KeyP' || code === 'Escape') this.onPause?.();
       }
       this.keys.add(code);
@@ -49,6 +59,7 @@ export class Controls {
       this.keys.clear();
       this.joyVec.x = 0;
       this.joyVec.y = 0;
+      this.dashHeld = false;
     });
   }
 
@@ -156,7 +167,7 @@ export class Controls {
     window.addEventListener('pointercancel', endPointer);
   }
 
-  _bindButton(btn, onPress) {
+  _bindButton(btn, onPress, onRelease = null) {
     if (!btn) return;
     btn.addEventListener(
       'touchstart',
@@ -167,7 +178,10 @@ export class Controls {
       },
       { passive: false }
     );
-    const releaseTouch = () => btn.classList.remove('is-pressed');
+    const releaseTouch = () => {
+      btn.classList.remove('is-pressed');
+      onRelease?.();
+    };
     btn.addEventListener('touchend', releaseTouch, { passive: true });
     btn.addEventListener('touchcancel', releaseTouch, { passive: true });
 
@@ -177,7 +191,10 @@ export class Controls {
       btn.classList.add('is-pressed');
       onPress();
     });
-    const release = () => btn.classList.remove('is-pressed');
+    const release = () => {
+      btn.classList.remove('is-pressed');
+      onRelease?.();
+    };
     btn.addEventListener('pointerup', release);
     btn.addEventListener('pointercancel', release);
     btn.addEventListener('pointerleave', release);
@@ -268,6 +285,17 @@ export class Controls {
     const q = this.dashQueued;
     this.dashQueued = false;
     return q;
+  }
+
+  isFireHeld() {
+    return (
+      this.dashHeld ||
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.keys.has('KeyX') ||
+      this.keys.has('KeyF') ||
+      this.keys.has('KeyJ')
+    );
   }
 
   consumeCameraDelta(dt) {
