@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { createAnimController, getModel, getPBRSet } from './assets.js?v=14';
+import { createAnimController, getModel, getPBRSet } from './assets.js?v=21';
 import { getTexture, getTextureSet } from './textures.js?v=20';
 
 const jerseyTextureCache = new Map();
@@ -93,7 +93,7 @@ function createRoundedBoxGeometry(w, h, d, radius = 0.25, bevel = 0.08) {
   return geo;
 }
 
-function createHeartGeometry(scale = 1) {
+export function createHeartGeometry(scale = 1) {
   const s = new THREE.Shape();
   s.moveTo(0, -0.35);
   s.bezierCurveTo(0.45, -0.05, 0.55, 0.35, 0.24, 0.45);
@@ -584,6 +584,7 @@ export function createHero() {
     const dummyPivot = { rotation: { x: 0, y: 0, z: 0 } };
     group.userData = {
       body,
+      model,
       anim,
       isGLB: true,
       tintMats,
@@ -595,6 +596,16 @@ export function createHero() {
       cape,
       torsoMat: capeMat,
       capeMat,
+      bones: {
+        hips: model.getObjectByName('hips'),
+        spine: model.getObjectByName('spine'),
+        chest: model.getObjectByName('chest'),
+        head: model.getObjectByName('head'),
+        upperArmL: model.getObjectByName('upperarm.l'),
+        upperArmR: model.getObjectByName('upperarm.r'),
+        lowerArmL: model.getObjectByName('lowerarm.l'),
+        lowerArmR: model.getObjectByName('lowerarm.r'),
+      },
     };
     return group;
   }
@@ -848,15 +859,162 @@ export function setHeroTheme(heroMesh, theme = 'neutral') {
   }
 }
 
+let lingerieTexCache = null;
+function createLingerieTexture() {
+  if (lingerieTexCache) return lingerieTexCache;
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // Base warm skin tone
+  ctx.fillStyle = '#f5cba7';
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Subtle warm shading
+  const skinGrad = ctx.createLinearGradient(0, 0, 0, 512);
+  skinGrad.addColorStop(0, 'rgba(255, 228, 204, 0.25)');
+  skinGrad.addColorStop(1, 'rgba(217, 155, 118, 0.22)');
+  ctx.fillStyle = skinGrad;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // Crimson & black satin corset / bodysuit base
+  const satinGrad = ctx.createLinearGradient(0, 120, 0, 420);
+  satinGrad.addColorStop(0, '#be123c');
+  satinGrad.addColorStop(0.45, '#881337');
+  satinGrad.addColorStop(1, '#1e1b2e');
+  ctx.fillStyle = satinGrad;
+  ctx.fillRect(0, 130, 512, 260);
+
+  // Scalloped black lace trim along top & bottom
+  ctx.fillStyle = '#18181b';
+  for (let x = 0; x <= 512; x += 24) {
+    ctx.beginPath();
+    ctx.arc(x, 130, 13, 0, Math.PI, false);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(x, 390, 13, 0, Math.PI, true);
+    ctx.fill();
+  }
+
+  // Delicate satin straps
+  ctx.fillStyle = '#e11d48';
+  ctx.fillRect(110, 0, 22, 140);
+  ctx.fillRect(380, 0, 22, 140);
+
+  // Heart-shaped lace bustier & corsetry boning lines
+  ctx.strokeStyle = 'rgba(251, 113, 133, 0.72)';
+  ctx.lineWidth = 4;
+  for (const bx of [128, 200, 256, 312, 384]) {
+    ctx.beginPath();
+    ctx.moveTo(bx, 150);
+    ctx.lineTo(bx, 370);
+    ctx.stroke();
+  }
+
+  // Lace floral pattern overlay
+  ctx.strokeStyle = 'rgba(24, 24, 27, 0.45)';
+  ctx.lineWidth = 2;
+  for (let y = 165; y <= 360; y += 36) {
+    for (let x = 24; x <= 490; x += 44) {
+      ctx.beginPath();
+      ctx.arc(x + ((y / 36) % 2) * 20, y, 10, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+  }
+
+  // Satin waist ribbon & bow
+  ctx.fillStyle = '#f43f5e';
+  ctx.fillRect(0, 258, 512, 18);
+  ctx.fillStyle = '#fda4af';
+  ctx.beginPath();
+  ctx.ellipse(244, 267, 14, 9, -0.25, 0, Math.PI * 2);
+  ctx.ellipse(268, 267, 14, 9, 0.25, 0, Math.PI * 2);
+  ctx.fill();
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  lingerieTexCache = tex;
+  return tex;
+}
+
+let stockingTexCache = null;
+function createStockingTexture() {
+  if (stockingTexCache) return stockingTexCache;
+  const canvas = document.createElement('canvas');
+  canvas.width = 256;
+  canvas.height = 256;
+  const ctx = canvas.getContext('2d');
+
+  // Upper thigh warm skin
+  ctx.fillStyle = '#f5cba7';
+  ctx.fillRect(0, 0, 256, 72);
+
+  // Crimson lace garter band
+  ctx.fillStyle = '#be123c';
+  ctx.fillRect(0, 68, 256, 20);
+  ctx.fillStyle = '#18181b';
+  for (let x = 0; x <= 256; x += 16) {
+    ctx.beginPath();
+    ctx.arc(x, 88, 8, 0, Math.PI, false);
+    ctx.fill();
+  }
+
+  // Sheer dark burgundy-black thigh-high stockings
+  const stockGrad = ctx.createLinearGradient(0, 88, 0, 224);
+  stockGrad.addColorStop(0, '#3b0718');
+  stockGrad.addColorStop(0.5, '#1f1024');
+  stockGrad.addColorStop(1, '#18181b');
+  ctx.fillStyle = stockGrad;
+  ctx.fillRect(0, 88, 256, 136);
+
+  // Crimson heels at the bottom
+  ctx.fillStyle = '#e11d48';
+  ctx.fillRect(0, 224, 256, 32);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  stockingTexCache = tex;
+  return tex;
+}
+
 export function createPrincess() {
   const group = new THREE.Group();
   const glb = getModel('princess_angelina');
   if (glb) {
-    const model = normalizeGLB(glb.scene, 1.9);
-    hideWeapons(model);
+    hideWeapons(glb.scene);
+    // Remove witch-like mage hat and heavy cape before normalizing height
+    glb.scene.traverse((obj) => {
+      if (obj.name && /mage_hat|mage_cape/i.test(obj.name)) {
+        obj.visible = false;
+      }
+    });
+
+    const model = normalizeGLB(glb.scene, 1.85);
+    const lingerieMat = new THREE.MeshStandardMaterial({
+      map: createLingerieTexture(),
+      roughness: 0.42,
+      metalness: 0.08,
+    });
+    const skinMat = new THREE.MeshStandardMaterial({
+      color: 0xf5cba7,
+      roughness: 0.48,
+      metalness: 0.04,
+    });
+    const stockingMat = new THREE.MeshStandardMaterial({
+      map: createStockingTexture(),
+      roughness: 0.45,
+      metalness: 0.06,
+    });
+
     model.traverse((obj) => {
-      if (obj.isMesh && obj.material?.color) {
-        obj.material.color.lerp(new THREE.Color(0xf472b6), 0.35);
+      if (!obj.isMesh) return;
+      if (/mage_body/i.test(obj.name)) {
+        obj.material = lingerieMat;
+      } else if (/mage_arm/i.test(obj.name)) {
+        obj.material = skinMat;
+      } else if (/mage_leg/i.test(obj.name)) {
+        obj.material = stockingMat;
       }
     });
     group.add(model);
@@ -864,25 +1022,80 @@ export function createPrincess() {
     const anim = createAnimController(model, glb.animations);
     anim.play('cheer', 0.1);
 
+    const inv = 1 / (model.scale.x || 1);
+    const hairMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.38, metalness: 0.12 });
+    const laceMat = new THREE.MeshStandardMaterial({ color: 0xbe123c, roughness: 0.44, metalness: 0.14 });
+    const darkLaceMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.55, side: THREE.DoubleSide });
     const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.85, roughness: 0.18 });
+
+    // Cabello dorado ondulado + tiara real directamente sobre la cabeza (sin sombrero de bruja)
+    const headDecor = new THREE.Group();
+    const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.28, 18, 14), hairMat);
+    hairCap.position.set(0, 0.33, -0.05);
+    hairCap.scale.set(1.06, 0.96, 1.08);
+    headDecor.add(hairCap);
+
+    const backWaves = new THREE.Mesh(new THREE.CapsuleGeometry(0.22, 0.36, 8, 14), hairMat);
+    backWaves.position.set(0, 0.08, -0.2);
+    backWaves.scale.set(1.16, 1.0, 0.68);
+    headDecor.add(backWaves);
+
+    for (const side of [-1, 1]) {
+      const lock = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.24, 6, 10), hairMat);
+      lock.position.set(side * 0.23, 0.14, 0.04);
+      lock.rotation.z = side * -0.18;
+      headDecor.add(lock);
+    }
+
     const crown = new THREE.Group();
-    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.16, 0.12, 16), goldMat);
+    const band = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.15, 0.1, 16), goldMat);
     crown.add(band);
     for (let i = 0; i < 5; i++) {
       const a = (i / 5) * Math.PI * 2;
-      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.16, 8), goldMat);
-      spike.position.set(Math.cos(a) * 0.16, 0.11, Math.sin(a) * 0.16);
+      const spike = new THREE.Mesh(new THREE.ConeGeometry(0.038, 0.14, 8), goldMat);
+      spike.position.set(Math.cos(a) * 0.145, 0.095, Math.sin(a) * 0.145);
       crown.add(spike);
     }
+    const tiaraGem = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.048, 0),
+      new THREE.MeshStandardMaterial({ color: 0xf43f5e, emissive: 0xe11d48, emissiveIntensity: 0.6, metalness: 0.4, roughness: 0.15 })
+    );
+    tiaraGem.position.set(0, 0.02, 0.16);
+    crown.add(tiaraGem);
+    crown.position.set(0, 0.56, 0.01);
+    headDecor.add(crown);
+
     const pHead = model.getObjectByName('head');
     if (pHead) {
-      const inv = 1 / (model.scale.x || 1);
-      crown.scale.setScalar(inv);
-      crown.position.set(0, 0.56 * inv, 0);
-      pHead.add(crown);
+      headDecor.scale.setScalar(inv);
+      pHead.add(headDecor);
     } else {
-      crown.position.y = 1.88;
-      group.add(crown);
+      headDecor.position.y = 1.48;
+      group.add(headDecor);
+    }
+
+    // Gargantilla de encaje carmesí en el cuello/pecho
+    const chestBone = model.getObjectByName('chest');
+    if (chestBone) {
+      const choker = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.024, 8, 18), laceMat);
+      choker.rotation.x = Math.PI / 2;
+      choker.scale.setScalar(inv);
+      choker.position.set(0, 0.36 * inv, 0.02 * inv);
+      chestBone.add(choker);
+    }
+
+    // Volante de encaje y liguero en la cadera
+    const hipsBone = model.getObjectByName('hips');
+    if (hipsBone) {
+      const laceBelt = new THREE.Group();
+      const garterSkirt = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.31, 0.16, 18, 1, true), darkLaceMat);
+      garterSkirt.position.y = -0.02;
+      const ribbonRing = new THREE.Mesh(new THREE.TorusGeometry(0.235, 0.026, 8, 20), laceMat);
+      ribbonRing.rotation.x = Math.PI / 2;
+      ribbonRing.position.y = 0.04;
+      laceBelt.add(garterSkirt, ribbonRing);
+      laceBelt.scale.setScalar(inv);
+      hipsBone.add(laceBelt);
     }
 
     const heart = new THREE.Mesh(
@@ -897,45 +1110,62 @@ export function createPrincess() {
     group.add(tag);
 
     const dummyPivot = { rotation: { x: 0, y: 0, z: 0 } };
-    group.userData = { anim, isGLB: true, leftArm: dummyPivot, rightArm: dummyPivot, heart };
+    group.userData = {
+      anim,
+      model,
+      isGLB: true,
+      leftArm: dummyPivot,
+      rightArm: dummyPivot,
+      heart,
+      bones: {
+        hips: model.getObjectByName('hips'),
+        spine: model.getObjectByName('spine'),
+        chest: chestBone,
+        head: pHead,
+        upperArmL: model.getObjectByName('upperarm.l'),
+        upperArmR: model.getObjectByName('upperarm.r'),
+        lowerArmL: model.getObjectByName('lowerarm.l'),
+        lowerArmR: model.getObjectByName('lowerarm.r'),
+      },
+    };
     return group;
   }
 
   const fabricBump = getTexture('fabricBump');
 
-  const dressMat = new THREE.MeshStandardMaterial({
-    color: 0xec4899,
+  const lingerieMat = new THREE.MeshStandardMaterial({
+    color: 0xbe123c,
     roughness: 0.36,
-    metalness: 0.1,
+    metalness: 0.14,
     bumpMap: fabricBump,
     bumpScale: 0.015,
   });
-  const trimMat = new THREE.MeshStandardMaterial({ color: 0xfef08a, roughness: 0.3, metalness: 0.35 });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xfed7aa, roughness: 0.52 });
-  const hairMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.42, metalness: 0.12 });
+  const blackLaceMat = new THREE.MeshStandardMaterial({ color: 0x18181b, roughness: 0.45, metalness: 0.1 });
+  const skinMat = new THREE.MeshStandardMaterial({ color: 0xf5cba7, roughness: 0.5 });
+  const hairMat = new THREE.MeshStandardMaterial({ color: 0xfbbf24, roughness: 0.4, metalness: 0.12 });
   const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.8, roughness: 0.2 });
 
-  // Falda real esculpida con LatheGeometry
-  const skirtPts = [
-    new THREE.Vector2(0, 0),
-    new THREE.Vector2(0.68, 0),
-    new THREE.Vector2(0.62, 0.24),
-    new THREE.Vector2(0.46, 0.62),
-    new THREE.Vector2(0.28, 0.96),
-    new THREE.Vector2(0.24, 1.1),
-  ];
-  const skirt = new THREE.Mesh(new THREE.LatheGeometry(skirtPts, 24), dressMat);
-  skirt.castShadow = true;
-  skirt.receiveShadow = true;
-  group.add(skirt);
+  // Piernas estilizadas con medias oscuras y liguero carmesí
+  for (const x of [-0.14, 0.14]) {
+    const thigh = new THREE.Mesh(new THREE.CapsuleGeometry(0.085, 0.32, 6, 10), skinMat);
+    thigh.position.set(x, 0.62, 0);
+    const garter = new THREE.Mesh(new THREE.TorusGeometry(0.09, 0.02, 6, 14), lingerieMat);
+    garter.rotation.x = Math.PI / 2;
+    garter.position.set(x, 0.52, 0);
+    const stocking = new THREE.Mesh(new THREE.CapsuleGeometry(0.082, 0.34, 6, 10), blackLaceMat);
+    stocking.position.set(x, 0.26, 0);
+    const heel = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.08, 0.18), lingerieMat);
+    heel.position.set(x, 0.05, 0.03);
+    group.add(thigh, garter, stocking, heel);
+  }
 
-  const hemTrim = new THREE.Mesh(new THREE.TorusGeometry(0.65, 0.045, 8, 24), trimMat);
-  hemTrim.rotation.x = Math.PI / 2;
-  hemTrim.position.y = 0.04;
-  group.add(hemTrim);
+  // Culotte y volante de encaje en la cadera
+  const hipLace = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.3, 0.22, 18), blackLaceMat);
+  hipLace.position.y = 0.88;
+  group.add(hipLace);
 
-  // Corpiño ajustado
-  const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.23, 0.26, 0.42, 16), trimMat);
+  // Corsé / lencería ajustada
+  const bodice = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 0.46, 16), lingerieMat);
   bodice.position.y = 1.18;
   bodice.castShadow = true;
   group.add(bodice);
@@ -988,7 +1218,7 @@ export function createPrincess() {
   backHair.scale.set(1.15, 1.0, 0.72);
   group.add(backHair);
 
-  // Corona real de 5 puntas con gema
+  // Tiara real de 5 puntas con gema
   const crownGroup = new THREE.Group();
   crownGroup.position.y = 1.94;
   const crownBand = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.15, 0.12, 16), goldMat);

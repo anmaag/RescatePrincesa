@@ -130,10 +130,18 @@ export function getPBRSet(name) {
 }
 
 const CLIP_CANDIDATES = {
-  idle: ['Idle', 'Idle_A', 'Idle_B'],
+  idle: ['Idle', 'Unarmed_Idle', 'Idle_A', 'Idle_B'],
+  unarmedIdle: ['Unarmed_Idle', 'Idle'],
+  walk: ['Walking_A', 'Walking_B', 'Walking_C'],
   run: ['Running_A', 'Running_B', 'Walking_A', 'Walking_B', 'Walk'],
   jump: ['Jump_Full_Short', 'Jump_Idle', 'Jump_Start', 'Jump_Full_Long'],
   cheer: ['Cheer', 'Use_Item', 'Spellcast_Shoot', 'Wave', 'Interact'],
+  interact: ['Interact', 'Use_Item', 'PickUp'],
+  embrace: ['Spellcast_Raise', 'Blocking', 'Interact'],
+  sitDown: ['Sit_Chair_Down', 'Sit_Floor_Down'],
+  sitIdle: ['Sit_Chair_Idle', 'Sit_Floor_Idle', 'Sit_Chair_Pose'],
+  lieDown: ['Lie_Down'],
+  lieIdle: ['Lie_Idle', 'Lie_Pose'],
 };
 
 function findClip(animations, stateName) {
@@ -148,11 +156,14 @@ function findClip(animations, stateName) {
   return partial || animations[0];
 }
 
+const ONCE_STATES = new Set(['jump', 'sitDown', 'lieDown']);
+
 export function createAnimController(root, animations) {
   if (!animations?.length) {
     return {
       play() {},
       update() {},
+      setTimeScale() {},
       current: null,
     };
   }
@@ -162,12 +173,12 @@ export function createAnimController(root, animations) {
   let currentName = null;
   let currentAction = null;
 
-  const getAction = (stateName) => {
+  const getAction = (stateName, loopOnce = ONCE_STATES.has(stateName)) => {
     if (actions.has(stateName)) return actions.get(stateName);
     const clip = findClip(animations, stateName);
     if (!clip) return null;
     const action = mixer.clipAction(clip);
-    if (stateName === 'jump') {
+    if (loopOnce) {
       action.setLoop(THREE.LoopOnce, 1);
       action.clampWhenFinished = true;
     }
@@ -179,11 +190,16 @@ export function createAnimController(root, animations) {
     get current() {
       return currentName;
     },
-    play(stateName, fade = 0.18) {
-      if (stateName === currentName) return;
-      const next = getAction(stateName);
+    play(stateName, fade = 0.18, options = {}) {
+      const { loopOnce = ONCE_STATES.has(stateName), timeScale = 1 } = options;
+      if (stateName === currentName) {
+        if (currentAction) currentAction.timeScale = timeScale;
+        return;
+      }
+      const next = getAction(stateName, loopOnce);
       if (!next) return;
       next.reset();
+      next.timeScale = timeScale;
       next.fadeIn(fade);
       next.play();
       if (currentAction && currentAction !== next) {
@@ -191,6 +207,9 @@ export function createAnimController(root, animations) {
       }
       currentAction = next;
       currentName = stateName;
+    },
+    setTimeScale(scale = 1) {
+      if (currentAction) currentAction.timeScale = scale;
     },
     update(dt) {
       mixer.update(dt);

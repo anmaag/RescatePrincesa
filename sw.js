@@ -1,10 +1,11 @@
-const CACHE_NAME = 'rescate-princesa-v20';
+const CACHE_NAME = 'rescate-princesa-v22';
 const APP_SHELL = [
   './',
   './index.html',
   './styles.css',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './assets/cover.jpg',
   './js/audio.js',
   './js/jokes.js',
   './js/controls.js',

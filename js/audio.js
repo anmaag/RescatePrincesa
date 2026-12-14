@@ -104,6 +104,14 @@ class SoundManager {
       this._tone(n, n * 1.01, 0.24, 'triangle', 0.15, idx * 0.12);
     });
   }
+
+  playKiss() {
+    this.unlock();
+    const chord = [440, 554.37, 659.25, 880];
+    chord.forEach((n, idx) => {
+      this._tone(n * 0.96, n * 1.03, 0.42, 'sine', 0.08, idx * 0.09);
+    });
+  }
 }
 
 export const sound = new SoundManager();

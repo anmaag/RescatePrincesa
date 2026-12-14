@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="apple-touch-icon" href="./icons/icon.svg">
-  <link rel="stylesheet" href="./styles.css?v=20">
+  <link rel="stylesheet" href="./styles.css?v=22">
 
   <script type="importmap">
     {
@@ -54,6 +54,20 @@
       <p id="borja-speech-text"></p>
     </aside>
 
+    <!-- Barras cinematográficas de la escena final -->
+    <div id="cinema-bars" class="cinema-bars" aria-hidden="true" hidden>
+      <div class="cinema-bar top"></div>
+      <div class="cinema-bar bottom"></div>
+    </div>
+
+    <!-- Controles de reproducción de la escena final -->
+    <div id="cutscene-controls" class="cutscene-controls" role="region" aria-label="Controles de la escena final" hidden>
+      <span id="cutscene-progress" class="cutscene-progress">Escena 1 / 8</span>
+      <button id="btn-cutscene-pause" type="button" class="cutscene-btn">⏸️ Pausar</button>
+      <button id="btn-cutscene-next" type="button" class="cutscene-btn cutscene-btn-primary">Siguiente ⏭️</button>
+      <button id="btn-cutscene-skip" type="button" class="cutscene-btn cutscene-btn-ghost">Saltar</button>
+    </div>
+
     <!-- Controles táctiles para móvil / tablet -->
     <div id="touch-controls" aria-label="Controles táctiles">
       <div id="joystick-zone" class="joystick-zone" aria-label="Joystick de movimiento">
@@ -75,29 +89,61 @@
     </div>
   </main>
 
-  <!-- Diálogo inicial -->
-  <dialog id="modal-start" aria-labelledby="start-title">
-    <div class="modal-card">
-      <div class="modal-badge">👑 Aventura 3D · v20</div>
-      <h1 id="start-title">El Rescate de Angelina</h1>
-      <p class="modal-lead">
-        ¡Hansi Flick ha enviado a sus futbolistas a asaltar el estanco de <strong>Borja</strong> y ha secuestrado a la princesa <strong>Angelina</strong>! Armado con su <strong>Coca-Cola</strong>, su <strong>Marlboro</strong>, su colección de <strong>consolas y juegos de mesa</strong> (y pensando en su otra musa <strong>Zendaya</strong>), Borja abre fuego estilo <strong>Metal Slug</strong> en la calle de su estanco para perseguirlos hasta el castillo.
-      </p>
-
-      <div class="controls-guide">
-        <div>
-          <strong>📱 Móvil (iPhone / Android)</strong>
-          <span>Joystick izquierdo para mover a Borja · Botones derechos para Saltar (x2 doble salto) e Impulso · Toca 🛒 para gastar sobres y 💬 para chistes picantes.</span>
+  <!-- Portada inicial de colección -->
+  <dialog id="modal-start" class="cover-dialog" aria-labelledby="start-title">
+    <div class="cover-card">
+      <div class="cover-hero">
+        <img
+          src="./assets/cover.jpg"
+          alt="Portada de El Rescate de Angelina 3D: Borja rumbo al castillo para rescatar a Angelina"
+          class="cover-art"
+          fetchpriority="high"
+          decoding="async"
+          width="1280"
+          height="720"
+        >
+        <div class="cover-vignette" aria-hidden="true"></div>
+        <div class="cover-top-bar">
+          <span class="cover-pill">👑 Edición Especial 3D</span>
+          <span class="cover-version">v22</span>
         </div>
-        <div>
-          <strong>💻 PC / Teclado</strong>
-          <span><kbd>WASD</kbd> o Flechas · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> / <kbd>F</kbd> impulso o disparo · <kbd>Q</kbd>/<kbd>E</kbd> cámara · <kbd>P</kbd> pausa.</span>
+        <div class="cover-title-wrap">
+          <span class="cover-eyebrow">BORJA PRESENTA</span>
+          <h1 id="start-title" class="cover-title">El Rescate de Angelina</h1>
+          <p class="cover-tagline">De su estanco al castillo de Hansi Flick en 6 mundos 3D</p>
         </div>
       </div>
 
-      <form method="dialog" class="modal-actions">
-        <button id="btn-start-play" type="submit" value="play" class="btn-primary" autofocus>¡Jugar con Borja!</button>
-      </form>
+      <div class="cover-body">
+        <div class="cover-chips" aria-label="Características del juego">
+          <span>🔫 Acción Metal Slug</span>
+          <span>⚽ Estadio &amp; Castillo</span>
+          <span>💋 Final de Película</span>
+        </div>
+
+        <form method="dialog" class="modal-actions">
+          <button id="btn-start-play" type="submit" value="play" class="btn-primary cover-cta" autofocus>▶ ¡Jugar con Borja!</button>
+        </form>
+
+        <details class="cover-details">
+          <summary>📖 Ver historia y controles</summary>
+          <div class="cover-details-content">
+            <p class="modal-lead">
+              ¡Hansi Flick ha enviado a sus futbolistas a asaltar el estanco de <strong>Borja</strong> y ha secuestrado a la princesa <strong>Angelina</strong>! Armado con su <strong>Coca-Cola</strong>, su <strong>Marlboro</strong>, su colección de <strong>consolas y juegos de mesa</strong> (y pensando en su otra musa <strong>Zendaya</strong>), Borja abre fuego estilo <strong>Metal Slug</strong> para rescatarla.
+            </p>
+            <div class="controls-guide">
+              <div>
+                <strong>📱 Móvil (iPhone / Android)</strong>
+                <span>Joystick izquierdo para mover a Borja · Botones derechos para Saltar (x2 doble salto) e Impulso · Toca 🛒 para gastar sobres y 💬 para chistes picantes.</span>
+              </div>
+              <div>
+                <strong>💻 PC / Teclado</strong>
+                <span><kbd>WASD</kbd> o Flechas · <kbd>Espacio</kbd> saltar · <kbd>Shift</kbd> / <kbd>F</kbd> impulso o disparo · <kbd>Q</kbd>/<kbd>E</kbd> cámara · <kbd>P</kbd> pausa.</span>
+              </div>
+            </div>
+          </div>
+        </details>
+      </div>
     </div>
   </dialog>
 
@@ -175,6 +221,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/game.js?v=20"></script>
+  <script type="module" src="./js/game.js?v=22"></script>
 </body>
 </html>

@@ -3,8 +3,8 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
-import { getHDRI, preloadAssets } from './assets.js?v=14';
-import { sound } from './audio.js?v=11';
+import { getHDRI, preloadAssets } from './assets.js?v=21';
+import { sound } from './audio.js?v=21';
 import { Controls } from './controls.js?v=17';
 import { getJoke } from './jokes.js?v=17';
 import { LEVELS } from './levels.js?v=20';
@@ -18,6 +18,7 @@ import {
   createDecoration,
   createEnemy,
   createEnvelope,
+  createHeartGeometry,
   createHero,
   createPepsiCan,
   createPlatform,
@@ -27,7 +28,7 @@ import {
   createRoyalBed,
   createSoccerBall,
   setHeroTheme,
-} from './models.js?v=20';
+} from './models.js?v=21';
 import {
   createEnvironmentMap,
   createSkyDecor,
@@ -66,6 +67,12 @@ const clearStoryEl = document.getElementById('clear-story');
 const victoryStatsEl = document.getElementById('victory-stats');
 const btnDashIcon = document.getElementById('btn-dash-icon');
 const btnDashLabel = document.getElementById('btn-dash-label');
+const cinemaBarsEl = document.getElementById('cinema-bars');
+const cutsceneControlsEl = document.getElementById('cutscene-controls');
+const cutsceneProgressEl = document.getElementById('cutscene-progress');
+const btnCutscenePause = document.getElementById('btn-cutscene-pause');
+const btnCutsceneNext = document.getElementById('btn-cutscene-next');
+const btnCutsceneSkip = document.getElementById('btn-cutscene-skip');
 
 // Escena Three.js con renderizado PBR estilizado
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -156,6 +163,9 @@ const state = {
   autoJokeTimer: 14,
   victoryTimer: 0,
   victoryBeat: 0,
+  victoryBeatTimer: 0,
+  victoryPaused: false,
+  victoryHeartTimer: 0,
 };
 
 const UPGRADE_DEFS = [
@@ -174,6 +184,9 @@ let heroMesh = null;
 let shadowDisc = null;
 let princessMesh = null;
 let royalBedMesh = null;
+let romanticLight = null;
+let heartParticleGeo = null;
+const victoryAnchor = new THREE.Vector3();
 let portalMesh = null;
 let soccerBall = null;
 let platforms = [];
@@ -271,11 +284,53 @@ function spawnParticles(pos, color, count = 12, speed = 5) {
       mesh,
       vel: new THREE.Vector3(Math.cos(angle) * horiz, up, Math.sin(angle) * horiz),
       life: 0.55 + Math.random() * 0.4,
+      gravity: 18,
+    });
+  }
+}
+
+function spawnKissHearts(pos, count = 10) {
+  if (!heartParticleGeo) {
+    heartParticleGeo = createHeartGeometry(0.24);
+  }
+  const colors = [0xf43f5e, 0xe11d48, 0xfb7185, 0xf472b6];
+  for (let i = 0; i < count; i++) {
+    const color = colors[i % colors.length];
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      emissive: color,
+      emissiveIntensity: 0.8,
+      roughness: 0.25,
+    });
+    const mesh = new THREE.Mesh(heartParticleGeo, mat);
+    mesh.position.set(
+      pos.x + (Math.random() - 0.5) * 0.7,
+      pos.y + Math.random() * 0.35,
+      pos.z + (Math.random() - 0.5) * 0.7
+    );
+    mesh.rotation.y = Math.random() * Math.PI * 2;
+    scene.add(mesh);
+    particles.push({
+      mesh,
+      vel: new THREE.Vector3(
+        (Math.random() - 0.5) * 0.65,
+        1.15 + Math.random() * 0.95,
+        (Math.random() - 0.5) * 0.65
+      ),
+      life: 1.45 + Math.random() * 0.8,
+      maxLife: 2.25,
+      gravity: -0.25,
+      isHeart: true,
     });
   }
 }
 
 function clearLevel() {
+  endVictoryCutsceneUI();
+  if (romanticLight) {
+    scene.remove(romanticLight);
+    romanticLight = null;
+  }
   if (worldGroup) {
     scene.remove(worldGroup);
     worldGroup = null;
@@ -740,6 +795,47 @@ btnCamReset.addEventListener('click', () => {
 btnPause.addEventListener('click', pauseGame);
 btnShop.addEventListener('click', openShop);
 btnJoke.addEventListener('click', () => showBorjaJoke('general', 4.6));
+
+function toggleCutscenePause() {
+  if (state.mode !== 'victory') return;
+  state.victoryPaused = !state.victoryPaused;
+  if (btnCutscenePause) {
+    btnCutscenePause.textContent = state.victoryPaused ? '▶️ Seguir' : '⏸️ Pausar';
+  }
+}
+
+function advanceCutsceneBeat() {
+  if (state.mode !== 'victory') return;
+  const nextIdx = state.victoryBeat + 1;
+  if (nextIdx >= VICTORY_BEATS.length) {
+    finishVictoryCutscene();
+  } else {
+    enterVictoryBeat(nextIdx);
+  }
+}
+
+function skipVictoryCutscene() {
+  if (state.mode !== 'victory') return;
+  finishVictoryCutscene();
+}
+
+btnCutscenePause?.addEventListener('click', toggleCutscenePause);
+btnCutsceneNext?.addEventListener('click', advanceCutsceneBeat);
+btnCutsceneSkip?.addEventListener('click', skipVictoryCutscene);
+speechEl?.addEventListener('click', () => {
+  if (state.mode === 'victory') advanceCutsceneBeat();
+});
+
+window.addEventListener('keydown', (e) => {
+  if (state.mode !== 'victory' || modalVictory.open) return;
+  if (e.code === 'Space' || e.code === 'Enter' || e.code === 'ArrowRight') {
+    e.preventDefault();
+    advanceCutsceneBeat();
+  } else if (e.code === 'KeyP') {
+    e.preventDefault();
+    toggleCutscenePause();
+  }
+});
 
 // Físicas y actualización por frame
 function hurtBorja(knockDir, reasonToast = '💔 ¡Cuidado, Borja!') {
@@ -1570,14 +1666,187 @@ function updateWorldItems(dt, time) {
   }
 }
 
+const VICTORY_BEATS = [
+  {
+    speaker: '😏 Borja dice:',
+    text: '¡Angelina! He vencido a Lluis, a Andrés y al fútbol de Hansi Flick… y madre mía, ¡qué bien te sienta esa lencería! 😘🔥',
+    duration: 6.8,
+    shot: 'walkIn',
+    heroAnim: 'walk',
+    princessAnim: 'cheer',
+    kiss: false,
+    sparks: 0xfacc15,
+  },
+  {
+    speaker: '💋 Angelina responde:',
+    text: '¡Por fin llegas, mi héroe! Ven aquí y dame ese beso que llevo esperando desde el primer nivel… 💋❤️',
+    duration: 7.5,
+    shot: 'kissClose',
+    heroAnim: 'unarmedIdle',
+    princessAnim: 'unarmedIdle',
+    kiss: true,
+    sparks: 0xf43f5e,
+  },
+  {
+    speaker: '💋 Angelina responde:',
+    text: '¿Te gusta el conjuntito? Sin sombrero de bruja y con encaje carmesí… ¡más te vale no llamarme Zendaya esta noche! 😏🔥',
+    duration: 7.0,
+    shot: 'twirl',
+    heroAnim: 'cheer',
+    princessAnim: 'interact',
+    kiss: false,
+    sparks: 0xfb7185,
+  },
+  {
+    speaker: '😏 Borja dice:',
+    text: 'Contigo delante me olvido del VAR, del Barça y de todo… ¡ven que te coja en brazos, princesa! 🌹💋',
+    duration: 7.8,
+    shot: 'dipKiss',
+    heroAnim: 'embrace',
+    princessAnim: 'embrace',
+    kiss: true,
+    sparks: 0xf43f5e,
+  },
+  {
+    speaker: '💋 Angelina responde:',
+    text: 'Ya tengo tu Coca-Cola fría, champán y las sábanas calientes… ¡sube a la cama real y echa el pestillo! 🍾🛏️',
+    duration: 7.2,
+    shot: 'bedSit',
+    heroAnim: 'sitIdle',
+    princessAnim: 'sitIdle',
+    kiss: false,
+    sparks: 0xfacc15,
+  },
+  {
+    speaker: '😏 Borja dice:',
+    text: '¡Apaguen los focos del estadio! Esta prórroga se juega boca con boca sobre el colchón real… 😘🔥',
+    duration: 7.5,
+    shot: 'bedKiss',
+    heroAnim: 'sitIdle',
+    princessAnim: 'sitIdle',
+    kiss: true,
+    sparks: 0xf43f5e,
+  },
+  {
+    speaker: '💋 Angelina responde:',
+    text: 'Cuelga el cartel de "no molestar" hasta mañana a mediodía… ¡que esta noche no nos salva ni la campana! 🔥🛏️',
+    duration: 7.0,
+    shot: 'underCovers',
+    heroAnim: 'lieIdle',
+    princessAnim: 'lieIdle',
+    kiss: false,
+    sparks: 0xf43f5e,
+  },
+  {
+    speaker: '😏 Borja dice:',
+    text: '¡Que tiemble la torre entera! Misión cumplida, Angelina… y que Zendaya coja sitio para la vuelta. 👑💋🎆',
+    duration: 7.5,
+    shot: 'craneFinale',
+    heroAnim: 'sitIdle',
+    princessAnim: 'sitIdle',
+    kiss: true,
+    sparks: 0xfacc15,
+  },
+];
+
+function endVictoryCutsceneUI() {
+  document.body.classList.remove('is-cutscene');
+  if (cinemaBarsEl) cinemaBarsEl.hidden = true;
+  if (cutsceneControlsEl) cutsceneControlsEl.hidden = true;
+  if (speechEl) {
+    speechEl.classList.remove('is-cutscene');
+    speechEl.hidden = true;
+  }
+  state.victoryPaused = false;
+  if (btnCutscenePause) btnCutscenePause.textContent = '⏸️ Pausar';
+}
+
+function finishVictoryCutscene() {
+  endVictoryCutsceneUI();
+  state.victoryBeat = VICTORY_BEATS.length;
+  const totalSecs = Math.round(state.totalTime);
+  victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
+  modalVictory.showModal();
+}
+
+function resetEntityPose(mesh) {
+  if (!mesh) return;
+  mesh.rotation.set(0, mesh.rotation.y, 0);
+  if (mesh.userData?.body) {
+    mesh.userData.body.rotation.set(0, 0, 0);
+  }
+  const bones = mesh.userData?.bones;
+  if (!bones) return;
+  for (const key of Object.keys(bones)) {
+    const b = bones[key];
+    if (b) b.rotation.set(0, 0, 0);
+  }
+}
+
+function applyCutsceneBonePose(mesh, pose, blend = 0.25) {
+  const bones = mesh?.userData?.bones;
+  if (!bones) return;
+  for (const [boneKey, targetRot] of Object.entries(pose)) {
+    const b = bones[boneKey];
+    if (!b) continue;
+    if (targetRot.x !== undefined) b.rotation.x += (targetRot.x - b.rotation.x) * blend;
+    if (targetRot.y !== undefined) b.rotation.y += (targetRot.y - b.rotation.y) * blend;
+    if (targetRot.z !== undefined) b.rotation.z += (targetRot.z - b.rotation.z) * blend;
+  }
+}
+
+function enterVictoryBeat(idx) {
+  state.victoryBeat = idx;
+  state.victoryBeatTimer = 0;
+  state.victoryHeartTimer = 0;
+  const beat = VICTORY_BEATS[idx];
+  if (!beat) return;
+
+  if (cutsceneProgressEl) {
+    cutsceneProgressEl.textContent = `Escena ${idx + 1} / ${VICTORY_BEATS.length}`;
+  }
+  if (btnCutsceneNext) {
+    btnCutsceneNext.textContent = idx === VICTORY_BEATS.length - 1 ? 'Finalizar 👑' : 'Siguiente ⏭️';
+  }
+
+  // Keep speech bubble visible for the full beat duration (plus buffer)
+  showCutsceneLine(beat.speaker, beat.text, beat.duration + 0.5);
+
+  if (heroMesh?.userData?.anim && beat.heroAnim) {
+    heroMesh.userData.anim.play(beat.heroAnim, 0.22, { timeScale: beat.kiss ? 0.55 : 1 });
+  }
+  if (princessMesh?.userData?.anim && beat.princessAnim) {
+    princessMesh.userData.anim.play(beat.princessAnim, 0.22, { timeScale: beat.kiss ? 0.55 : 1 });
+  }
+
+  const fxOrigin = victoryAnchor.clone().add(new THREE.Vector3(0, 1.5, 0.7));
+  if (beat.kiss) {
+    sound.playKiss();
+    spawnKissHearts(fxOrigin, 12);
+  }
+  if (beat.sparks) {
+    spawnParticles(fxOrigin, beat.sparks, 22, 6);
+  }
+}
+
 function triggerVictoryCutscene() {
   const lvl = LEVELS[LEVELS.length - 1];
   const pPos = new THREE.Vector3(...lvl.goal.pos);
+  victoryAnchor.copy(pPos);
 
   sound.playVictory();
   state.mode = 'victory';
   state.victoryTimer = 0;
   state.victoryBeat = 0;
+  state.victoryBeatTimer = 0;
+  state.victoryPaused = false;
+  state.victoryHeartTimer = 0;
+
+  document.body.classList.add('is-cutscene');
+  if (cinemaBarsEl) cinemaBarsEl.hidden = false;
+  if (cutsceneControlsEl) cutsceneControlsEl.hidden = false;
+  if (speechEl) speechEl.classList.add('is-cutscene');
+  if (btnCutscenePause) btnCutscenePause.textContent = '⏸️ Pausar';
 
   // Crear la cama real en la torre si aún no existe
   if (!royalBedMesh && worldGroup) {
@@ -1586,29 +1855,192 @@ function triggerVictoryCutscene() {
     worldGroup.add(royalBedMesh);
   }
 
-  // Colocar a Borja y Angelina juntos en la cama real
-  player.pos.set(pPos.x - 0.58, pPos.y + 0.25, pPos.z - 0.35);
+  // Luz cálida romántica junto a la cama real
+  if (!romanticLight) {
+    romanticLight = new THREE.PointLight(0xfb7185, 2.2, 12, 1.6);
+    romanticLight.position.set(pPos.x, pPos.y + 2.6, pPos.z + 1.8);
+    scene.add(romanticLight);
+  }
+
+  resetEntityPose(heroMesh);
+  resetEntityPose(princessMesh);
+
+  // Posición inicial para la entrada cinematográfica
+  player.pos.set(pPos.x - 1.9, pPos.y, pPos.z + 1.5);
   player.vel.set(0, 0, 0);
   heroMesh.position.copy(player.pos);
-  heroMesh.rotation.y = 0.45;
-  heroMesh.userData.body.rotation.set(-0.22, 0, 0);
-  heroMesh.userData.leftArm.rotation.x = -0.8;
-  heroMesh.userData.rightArm.rotation.x = -0.8;
+  heroMesh.rotation.set(0, Math.PI * 0.4, 0);
 
   if (princessMesh) {
-    princessMesh.position.set(pPos.x + 0.58, pPos.y + 0.22, pPos.z - 0.35);
-    princessMesh.rotation.y = -0.45;
-    princessMesh.rotation.x = -0.18;
+    princessMesh.position.set(pPos.x + 0.55, pPos.y, pPos.z + 0.95);
+    princessMesh.rotation.set(0, -Math.PI * 0.35, 0);
   }
   if (shadowDisc) shadowDisc.visible = false;
 
-  showCutsceneLine(
-    '😏 Borja dice:',
-    '¡Angelina! He vencido a Lluis, a Andrés y al fútbol de Hansi Flick… ¡quítate la corona que esta noche dormimos poco! 😘🔥',
-    3.1
-  );
-  spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xf43f5e, 28, 6);
-  spawnParticles(pPos.clone().add(new THREE.Vector3(0, 1.5, 0.5)), 0xfacc15, 24, 6);
+  enterVictoryBeat(0);
+}
+
+function updateVictoryCutscene(dt, time) {
+  const beat = VICTORY_BEATS[state.victoryBeat];
+  if (!beat) return;
+
+  if (!state.victoryPaused) {
+    state.victoryTimer += dt;
+    state.victoryBeatTimer += dt;
+  }
+
+  const animDt = state.victoryPaused ? 0 : dt;
+  if (heroMesh?.userData?.anim) heroMesh.userData.anim.update(animDt);
+  if (princessMesh?.userData?.anim) princessMesh.userData.anim.update(animDt);
+
+  const p = victoryAnchor;
+  const smooth = 1 - Math.exp(-5.5 * dt);
+  const tBeat = Math.min(1, state.victoryBeatTimer / Math.max(0.1, beat.duration));
+
+  if (heroMesh && princessMesh) {
+    const sway = Math.sin(time * 2.2) * 0.04;
+    if (beat.shot === 'walkIn') {
+      const targetHX = p.x - 0.55;
+      const targetHZ = p.z + 1.15;
+      heroMesh.position.x += (targetHX - heroMesh.position.x) * smooth * 0.55;
+      heroMesh.position.z += (targetHZ - heroMesh.position.z) * smooth * 0.55;
+      heroMesh.position.y += (p.y - heroMesh.position.y) * smooth;
+      heroMesh.rotation.y += (Math.PI * 0.48 - heroMesh.rotation.y) * smooth;
+
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.52, p.y, p.z + 1.15), smooth);
+      princessMesh.rotation.y += (-Math.PI * 0.48 - princessMesh.rotation.y) * smooth;
+      if (tBeat > 0.7 && heroMesh.userData.anim) {
+        heroMesh.userData.anim.play('cheer', 0.25);
+      }
+    } else if (beat.shot === 'kissClose') {
+      // Beso apasionado cara a cara frente a la cama
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.23, p.y, p.z + 1.18), smooth);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.23, p.y, p.z + 1.18), smooth);
+      heroMesh.rotation.set(0, Math.PI * 0.5 + sway, 0);
+      princessMesh.rotation.set(0, -Math.PI * 0.5 - sway, 0);
+
+      applyCutsceneBonePose(heroMesh, {
+        spine: { x: 0.16, y: 0, z: 0 },
+        head: { x: 0.08, y: 0, z: 0.24 },
+        upperArmL: { x: -0.95, y: 0.35, z: 0.25 },
+        upperArmR: { x: -0.95, y: -0.35, z: -0.25 },
+      }, 0.45);
+      applyCutsceneBonePose(princessMesh, {
+        spine: { x: 0.16, y: 0, z: 0 },
+        head: { x: 0.08, y: 0, z: -0.24 },
+        upperArmL: { x: -0.88, y: 0.32, z: 0.2 },
+        upperArmR: { x: -0.88, y: -0.32, z: -0.2 },
+      }, 0.45);
+    } else if (beat.shot === 'twirl') {
+      // Angelina da una vuelta coqueta luciendo su lencería
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.72, p.y, p.z + 1.2), smooth);
+      heroMesh.rotation.set(0, Math.PI * 0.42, 0);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.68, p.y, p.z + 1.15), smooth);
+      const spinAngle = -Math.PI * 0.3 + Math.min(1, tBeat * 1.35) * Math.PI * 2;
+      princessMesh.rotation.set(0, spinAngle, 0);
+    } else if (beat.shot === 'dipKiss') {
+      // Inclinación de película (Hollywood dip) con beso profundo
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.18, p.y, p.z + 1.22), smooth);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.24, p.y - 0.04, p.z + 1.22), smooth);
+      heroMesh.rotation.set(0.24, Math.PI * 0.48 + sway, 0);
+      princessMesh.rotation.set(-0.34, -Math.PI * 0.52 - sway, 0);
+
+      applyCutsceneBonePose(heroMesh, {
+        spine: { x: 0.22, y: 0, z: 0 },
+        head: { x: 0.12, y: 0, z: 0.26 },
+        upperArmL: { x: -1.1, y: 0.4, z: 0.2 },
+        upperArmR: { x: -1.1, y: -0.4, z: -0.2 },
+      }, 0.5);
+      applyCutsceneBonePose(princessMesh, {
+        spine: { x: -0.1, y: 0, z: 0 },
+        head: { x: 0.15, y: 0, z: -0.26 },
+        upperArmL: { x: -1.0, y: 0.35, z: 0.35 },
+        upperArmR: { x: -1.0, y: -0.35, z: -0.35 },
+      }, 0.5);
+    } else if (beat.shot === 'bedSit') {
+      // Sentados juntos sobre la cama real
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.42, p.y + 0.32, p.z - 0.15), smooth);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.42, p.y + 0.32, p.z - 0.15), smooth);
+      heroMesh.rotation.set(0, 0.38, 0);
+      princessMesh.rotation.set(0, -0.38, 0);
+      applyCutsceneBonePose(heroMesh, { head: { x: 0, y: -0.22, z: 0.06 } }, 0.35);
+      applyCutsceneBonePose(princessMesh, { head: { x: 0, y: 0.22, z: -0.06 } }, 0.35);
+    } else if (beat.shot === 'bedKiss') {
+      // Beso apasionado sentados en la cama real
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.24, p.y + 0.32, p.z - 0.12), smooth);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.24, p.y + 0.32, p.z - 0.12), smooth);
+      heroMesh.rotation.set(0, Math.PI * 0.45 + sway, 0);
+      princessMesh.rotation.set(0, -Math.PI * 0.45 - sway, 0);
+
+      applyCutsceneBonePose(heroMesh, {
+        spine: { x: 0.2, y: 0, z: 0 },
+        head: { x: 0.08, y: 0, z: 0.25 },
+        upperArmL: { x: -0.95, y: 0.38, z: 0.22 },
+        upperArmR: { x: -0.95, y: -0.38, z: -0.22 },
+      }, 0.45);
+      applyCutsceneBonePose(princessMesh, {
+        spine: { x: 0.2, y: 0, z: 0 },
+        head: { x: 0.08, y: 0, z: -0.25 },
+        upperArmL: { x: -0.9, y: 0.35, z: 0.22 },
+        upperArmR: { x: -0.9, y: -0.35, z: -0.22 },
+      }, 0.45);
+    } else if (beat.shot === 'underCovers') {
+      // Bajo el edredón carmesí animado
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.34, p.y + 0.38, p.z + 0.15), smooth);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.34, p.y + 0.38, p.z + 0.15), smooth);
+      heroMesh.rotation.set(-0.35, 0.25, 0);
+      princessMesh.rotation.set(-0.35, -0.25, 0);
+    } else if (beat.shot === 'craneFinale') {
+      // Último beso triunfal con fuegos artificiales
+      heroMesh.position.lerp(new THREE.Vector3(p.x - 0.25, p.y + 0.32, p.z - 0.1), smooth);
+      princessMesh.position.lerp(new THREE.Vector3(p.x + 0.25, p.y + 0.32, p.z - 0.1), smooth);
+      heroMesh.rotation.set(0, Math.PI * 0.44 + sway, 0);
+      princessMesh.rotation.set(0, -Math.PI * 0.44 - sway, 0);
+      applyCutsceneBonePose(heroMesh, {
+        spine: { x: 0.16, y: 0, z: 0 },
+        head: { x: 0.06, y: 0, z: 0.22 },
+      }, 0.45);
+      applyCutsceneBonePose(princessMesh, {
+        spine: { x: 0.16, y: 0, z: 0 },
+        head: { x: 0.06, y: 0, z: -0.22 },
+      }, 0.45);
+    }
+  }
+
+  // Emisión continua de corazones durante los besos
+  if (beat.kiss && !state.victoryPaused) {
+    state.victoryHeartTimer += dt;
+    if (state.victoryHeartTimer >= 0.48) {
+      state.victoryHeartTimer = 0;
+      const mid = heroMesh && princessMesh
+        ? heroMesh.position.clone().lerp(princessMesh.position, 0.5).add(new THREE.Vector3(0, 1.45, 0))
+        : p.clone().add(new THREE.Vector3(0, 1.5, 0.5));
+      spawnKissHearts(mid, 4);
+    }
+  }
+
+  // Animación del edredón carmesí y corazón de la cama
+  if (royalBedMesh?.userData?.blanket) {
+    const lively = beat.shot === 'underCovers' ? 2.1 : beat.shot === 'bedKiss' ? 1.4 : 0.8;
+    royalBedMesh.userData.blanket.position.y = 0.82 + Math.abs(Math.sin(time * (6.5 + lively * 1.6))) * (0.07 * lively);
+    royalBedMesh.userData.blanket.rotation.z = Math.sin(time * (5.8 + lively * 1.4)) * (0.03 * lively);
+    royalBedMesh.userData.heart.rotation.y += dt * (2.2 + lively * 0.8);
+  }
+
+  if (romanticLight) {
+    romanticLight.color.setHex(beat.kiss ? 0xf43f5e : 0xfb923c);
+    romanticLight.intensity = beat.kiss ? 2.9 + Math.sin(time * 4) * 0.35 : 2.1;
+  }
+
+  // Avanzar automáticamente al siguiente beat tras el tiempo de lectura cómodo
+  if (!state.victoryPaused && state.victoryBeatTimer >= beat.duration) {
+    const nextIdx = state.victoryBeat + 1;
+    if (nextIdx >= VICTORY_BEATS.length) {
+      finishVictoryCutscene();
+    } else {
+      enterVictoryBeat(nextIdx);
+    }
+  }
 }
 
 function updateParticles(dt) {
@@ -1620,19 +2052,67 @@ function updateParticles(dt) {
       particles.splice(i, 1);
       continue;
     }
-    p.vel.y -= 18 * dt;
+    p.vel.y -= (p.gravity ?? 18) * dt;
     p.mesh.position.addScaledVector(p.vel, dt);
-    p.mesh.scale.setScalar(Math.max(0.1, p.life * 1.4));
+    if (p.isHeart) {
+      p.mesh.rotation.y += dt * 2.2;
+      const ratio = Math.min(1, p.life / (p.maxLife || 1.6));
+      p.mesh.scale.setScalar(0.55 + Math.sin(ratio * Math.PI) * 0.65);
+    } else {
+      p.mesh.scale.setScalar(Math.max(0.1, p.life * 1.4));
+    }
   }
 }
 
 function updateCamera(dt, time) {
   if (state.mode === 'victory' && princessMesh) {
-    const target = princessMesh.position;
-    // Barrido frontal suave para que la torre del castillo nunca tape a Borja ni a Angelina
-    const angle = Math.sin(time * 0.55) * 0.65;
-    camera.position.set(target.x + Math.sin(angle) * 6.8, target.y + 3.0, target.z + Math.cos(angle) * 6.8);
-    camera.lookAt(target.x, target.y + 1.15, target.z);
+    const beat = VICTORY_BEATS[state.victoryBeat] || VICTORY_BEATS[0];
+    const focus = heroMesh && princessMesh
+      ? heroMesh.position.clone().lerp(princessMesh.position, 0.5)
+      : princessMesh.position.clone();
+    const smooth = 1 - Math.exp(-3.2 * dt);
+    let idealCam = new THREE.Vector3(focus.x, focus.y + 2.4, focus.z + 5.8);
+    let lookY = focus.y + 1.1;
+
+    if (beat.shot === 'walkIn') {
+      const sweep = Math.sin(time * 0.45) * 0.55;
+      idealCam.set(focus.x + Math.sin(sweep) * 5.2, focus.y + 2.0, focus.z + Math.cos(sweep) * 5.2);
+      lookY = focus.y + 1.15;
+    } else if (beat.shot === 'kissClose') {
+      const orbit = Math.sin(time * 0.55) * 0.65;
+      idealCam.set(focus.x + Math.sin(orbit) * 2.55, focus.y + 1.55, focus.z + Math.cos(orbit) * 2.55);
+      lookY = focus.y + 1.32;
+    } else if (beat.shot === 'twirl') {
+      const angle = Math.sin(time * 0.5) * 0.5;
+      idealCam.set(focus.x + Math.sin(angle) * 4.4, focus.y + 1.75, focus.z + Math.cos(angle) * 4.4);
+      lookY = focus.y + 1.05;
+    } else if (beat.shot === 'dipKiss') {
+      const orbit = 0.45 + Math.sin(time * 0.5) * 0.55;
+      idealCam.set(focus.x + Math.sin(orbit) * 2.65, focus.y + 1.48, focus.z + Math.cos(orbit) * 2.65);
+      lookY = focus.y + 1.18;
+    } else if (beat.shot === 'bedSit') {
+      const angle = Math.sin(time * 0.4) * 0.45;
+      idealCam.set(victoryAnchor.x + Math.sin(angle) * 4.9, victoryAnchor.y + 2.35, victoryAnchor.z + Math.cos(angle) * 4.9);
+      lookY = victoryAnchor.y + 1.1;
+    } else if (beat.shot === 'bedKiss') {
+      const orbit = Math.sin(time * 0.5) * 0.5;
+      idealCam.set(focus.x + Math.sin(orbit) * 2.85, focus.y + 1.5, focus.z + Math.cos(orbit) * 2.85);
+      lookY = focus.y + 1.18;
+    } else if (beat.shot === 'underCovers') {
+      const angle = Math.sin(time * 0.65) * 0.72;
+      idealCam.set(victoryAnchor.x + Math.sin(angle) * 5.2, victoryAnchor.y + 2.6, victoryAnchor.z + Math.cos(angle) * 5.2);
+      lookY = victoryAnchor.y + 1.05;
+    } else if (beat.shot === 'craneFinale') {
+      const pull = Math.min(1, state.victoryBeatTimer / Math.max(1, beat.duration));
+      const dist = 3.8 + pull * 4.2;
+      const height = 1.8 + pull * 2.1;
+      const angle = Math.sin(time * 0.4) * 0.5;
+      idealCam.set(victoryAnchor.x + Math.sin(angle) * dist, victoryAnchor.y + height, victoryAnchor.z + Math.cos(angle) * dist);
+      lookY = victoryAnchor.y + 1.25;
+    }
+
+    camera.position.lerp(idealCam, smooth);
+    camera.lookAt(focus.x, lookY, focus.z);
     return;
   }
 
@@ -1716,100 +2196,7 @@ function animate(now) {
     updateParticles(dt);
     updateCamera(dt, time);
   } else if (state.mode === 'victory') {
-    state.victoryTimer += dt;
-    if (heroMesh?.userData?.anim) {
-      heroMesh.userData.anim.play('cheer', 0.18);
-      heroMesh.userData.anim.update(dt);
-    }
-    if (princessMesh?.userData?.anim) {
-      princessMesh.userData.anim.play('cheer', 0.18);
-      princessMesh.userData.anim.update(dt);
-    }
-    if (royalBedMesh?.userData?.blanket) {
-      const lively = state.victoryBeat >= 4 ? 1.8 : 1.0;
-      royalBedMesh.userData.blanket.position.y = 0.82 + Math.abs(Math.sin(time * (7.5 + lively * 1.6))) * (0.08 * lively);
-      royalBedMesh.userData.blanket.rotation.z = Math.sin(time * (6.5 + lively * 1.4)) * (0.035 * lively);
-      royalBedMesh.userData.heart.rotation.y += dt * (2.5 + lively * 0.8);
-    }
-    if (state.victoryBeat === 0 && state.victoryTimer >= 3.0) {
-      state.victoryBeat = 1;
-      showCutsceneLine(
-        '💋 Angelina responde:',
-        '¡Por fin, Borja! Ya tengo tu Coca-Cola fría, champán y las sábanas calientes… ¡echa el pestillo de la torre y ven aquí! 💋🍷',
-        3.1
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 20, 5);
-      }
-    } else if (state.victoryBeat === 1 && state.victoryTimer >= 6.0) {
-      state.victoryBeat = 2;
-      showCutsceneLine(
-        '💋 Angelina responde:',
-        'Eso sí, pirata… ¡más te vale no equivocarte de nombre y llamarme Zendaya cuando apaguemos las velas! 😏🔥',
-        3.1
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfb7185, 18, 5);
-      }
-    } else if (state.victoryBeat === 2 && state.victoryTimer >= 9.0) {
-      state.victoryBeat = 3;
-      showCutsceneLine(
-        '😏 Borja dice:',
-        'Tranquila, princesa… hoy tú eres la titular indiscutible, aunque si se suma Zendaya montamos un equipo sin VAR ni fuera de juego. 😜⚽🔥',
-        3.1
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfacc15, 22, 6);
-      }
-    } else if (state.victoryBeat === 3 && state.victoryTimer >= 12.0) {
-      state.victoryBeat = 4;
-      showCutsceneLine(
-        '💋 Angelina responde:',
-        '¡Mucho hablar con tu Marlboro y tu Coca-Cola! Demuéstrame ahora si ese aguante es de campeón o puro cuento. 😘🛏️',
-        3.1
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 24, 6);
-      }
-    } else if (state.victoryBeat === 4 && state.victoryTimer >= 15.0) {
-      state.victoryBeat = 5;
-      showCutsceneLine(
-        '😏 Borja dice:',
-        '¡Apaguen los focos del estadio! Esta prórroga se juega cuerpo a cuerpo bajo las sábanas carmesí… 😏❤️🚬',
-        3.1
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.7, 0.5)), 0xfacc15, 26, 6);
-      }
-    } else if (state.victoryBeat === 5 && state.victoryTimer >= 18.0) {
-      state.victoryBeat = 6;
-      showCutsceneLine(
-        '💋 Angelina responde:',
-        'Cuelga el cartel de "no molestar" hasta mañana a mediodía… ¡porque esta noche no nos salva ni la campana! 💋🔥',
-        3.1
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xf43f5e, 24, 6);
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.6, 0.5)), 0xfacc15, 20, 6);
-      }
-    } else if (state.victoryBeat === 6 && state.victoryTimer >= 21.0) {
-      state.victoryBeat = 7;
-      showCutsceneLine(
-        '😏 Borja dice:',
-        '¡Que tiemble el colchón real! Y que Zendaya vaya reservando palco VIP para el partido de vuelta… 👑🔥😘',
-        3.4
-      );
-      if (princessMesh) {
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.8, 0.5)), 0xfacc15, 32, 7);
-        spawnParticles(princessMesh.position.clone().add(new THREE.Vector3(0, 1.8, 0.5)), 0xf43f5e, 28, 7);
-      }
-    } else if (state.victoryBeat === 7 && state.victoryTimer >= 24.5) {
-      state.victoryBeat = 8;
-      const totalSecs = Math.round(state.totalTime);
-      victoryStatsEl.textContent = `Sobres totales recogidos: ✉️ ${state.totalEnvelopes} · Tiempo total: ${totalSecs}s`;
-      modalVictory.showModal();
-    }
-
+    updateVictoryCutscene(dt, time);
     updateParticles(dt);
     updateCamera(dt, time);
   }
